@@ -1,0 +1,57 @@
+name: Publish mobile layout with the existing forecasts
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mobile-pages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.before == 'c4111128e442beefc7e4aecca5dd61156a4b3cdf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: '52461828912'
+          name: github-pages
+          path: previous
+      - name: Restore only published forecast JSON and verify its original timestamps
+        run: |
+          tar -xf previous/artifact.tar -C site ./latest.json ./data
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const head = require('./site/latest.json');
+          assert.equal(head.time, 1798525082275);
+          assert.equal(Object.keys(head.locations).length, 270);
+          for (const [key,time] of Object.entries(head.locations)) {
+            assert.equal(require('./site/data/'+key+'.json').time,time);
+          }
+          JS
+          node --check site/app.js
+          node scripts/test.cjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
