@@ -1,0 +1,60 @@
+name: Snow forecast
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */2 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    outputs:
+      publish: ${{ steps.prepare.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the forecast code
+        run: |
+          node --check site/app.js
+          node --check site/model.js
+          node --check scripts/collect.cjs
+          node scripts/kma-surface-test.cjs
+          node scripts/kma-upper-test.cjs
+          node scripts/kma-sonde-test.cjs
+          node scripts/test.cjs
+      - name: Collect public forecast fields
+        id: prepare
+        env:
+          KMA_AUTH_KEY: ${{ secrets.KMA_AUTH_KEY }}
+        run: |
+          if [ -z "$KMA_AUTH_KEY" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node scripts/collect.cjs
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.prepare.outputs.publish == 'true'
+        with:
+          path: site
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

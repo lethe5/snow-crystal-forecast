@@ -1,0 +1,94 @@
+// KMA is collected server-side. Browser requests are for sanitized public weather files only.
+function distanceTo(a,b){
+  return Math.hypot((a[1]-b[1])*111.2,(a[2]-b[2])*111.2*Math.cos(a[1]*Math.PI/180));
+}
+async function localData(city,points){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5500);
+  const get=async file=>{
+    const res=await fetch('./'+file,{signal:ctl.signal,cache:'no-cache'});
+    if(!res.ok)throw Error('Weather unavailable');
+    return res.json();
+  };
+  try{
+    const head=await get('latest.json');
+    const age=Date.now()-head.time;
+    if(!head.enabled||!finite(age)||age< -300000||age>4*3600000)return null;
+    const near=points.reduce((a,b)=>distanceTo(city,b)<distanceTo(city,a)?b:a);
+    const km=distanceTo(city,near);
+    if(km>8)return null;
+    const data=await get('data/'+near[1].toFixed(2)+'_'+near[2].toFixed(2)+'.json');
+    if(!data.hours||data.lat!==near[1]||data.lon!==near[2]||data.time!==head.time)return null;
+    const stations=(head.radios||[]).map(s=>({...s,km:distanceTo(city,[s.station,s.lat,s.lon])})).sort((a,b)=>a.km-b.km);
+    return {...data,km,point:near[0],sonde:stations[0]?.km<150?stations[0]:null};
+  }catch{return null}
+  finally{clearTimeout(timer)}
+}
+function blendKma(row,data){
+  if(!data)return row;
+  const s=data.hours[row.time];
+  if(!s)return row;
+  const a={...row,kma:s.source,kmaTime:data.time,point:data.point,km:data.km,sonde:data.sonde};
+  if(finite(s.temp))a.ground=s.temp;
+  const p=s.pty;
+  if(Number.isInteger(p)){
+    a.snowy=[2,3,6,7].includes(p);
+    a.known=true;
+    a.mixed=[2,6].includes(p);
+    a.rain=0;
+    const sky=({1:0,3:2,4:3})[s.sky];
+    a.code=a.snowy?71:p===0?(sky??([0,1,2,3,45,48].includes(row.code)?row.code:null)):61;
+    a.snow=a.snowy?null:0;
+  }
+  if(s.snowText&&/^[0-9.]+ cm( 이상| 미만)?$/.test(s.snowText)){
+    a.snowText=s.snowText;
+    a.snow=finite(s.snowCm)?s.snowCm:null;
+  }
+  // Compare pressure levels that are above local terrain. Heights and surface pressure come from IFS.
+  const profile=data.upper?.[a.time];
+  if(a.snowy&&Array.isArray(profile)&&finite(row.pressure)){
+    const layers=[];
+    for(const {p,t,rhw} of profile){
+      const z=row.heights?.[p];
+      if(![p,t,rhw,z,row.elevation].every(finite)||!LEVELS.includes(p)||p>=row.pressure||
+          z<=row.elevation||t< -40||t>=0||rhw<0||rhw>160)continue;
+      layers.push({p,t,z,rh:rhw,si:rhw*saturationRatio(t)-100});
+    }
+    if(layers.length>=2){
+      a.layers=layers;
+      a.best=layers.reduce((b,l)=>l.si>b.si?l:b);
+      a.kim=true;
+    }
+  }
+  a.shape=a.snowy&&a.best?habit(a.best.t,round1(a.best.si)):null;
+  return a;
+}
+function kmaOnly(data){
+  if(!data?.hours)return [];
+  const start=Date.parse(present().slice(0,10)+'T00:00:00+09:00');
+  return Array.from({length:168},(_,i)=>{
+    const time=stamp(start+i*3600000);
+    return blendKma({time,date:time.slice(0,10),layers:[],best:null,shape:null,known:false,snowy:false},data)
+  });
+}
+function sourceDetails(a){
+  if(!a?.kma)return;
+  const intro=document.createElement('p');
+  intro.textContent='기상청 '+a.kma+' 자료 · '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+' · '+stamp(a.kmaTime).slice(5).replace('T',' ')+' 수집. '+(a.kim?'상층은 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF를 썼습니다.':a.best?'상층은 ECMWF 자료입니다.':'이 시각의 상층 자료가 없습니다.');
+  $('profile').prepend(intro);
+  const s=a.sonde;
+  if(!s||!Array.isArray(s.layers)||!s.layers.length)return;
+  const note=document.createElement('details'),title=document.createElement('summary');
+  title.textContent='인근 고층 관측 · '+s.station+' (약 '+Math.round(s.km)+' km)';
+  note.append(title);
+  const body=document.createElement('p');body.className='small';
+  body.textContent=stampText(s.time)+' 레윈존데 관측입니다. 선택한 시각과 다를 수 있어 모양 추정에는 사용하지 않습니다.';
+  note.append(body);
+  const t=document.createElement('table');
+  const header=t.insertRow();
+  for(const item of ['기압','기온','이슬점'])header.insertCell().textContent=item;
+  for(const l of s.layers){
+    const r=t.insertRow();
+    for(const item of [l.p+' hPa',degree(l.t)+'°C',degree(l.td)+'°C'])r.insertCell().textContent=item;
+  }
+  note.append(t);$('profile').append(note);
+}

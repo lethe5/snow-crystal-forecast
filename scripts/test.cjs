@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const code=['model','kma'].map(n=>fs.readFileSync(__dirname+'/../site/'+n+'.js','utf8')).join('\n');
+const {blendKma,analyse,habit,weather}=Function(code+';return {blendKma,analyse,habit,weather}')();
+for(const [t,s,k] of [[-2,1,'plate'],[-5,5,'needle'],[-5,1,'column'],[-7,3,'hollow'],[-15,8,'sector'],[-15,15,'dendrite'],[-26,8,'poly'],[-26,1,'irregular'],[-40.1,1,null],[-15,0,null],[0,2,null],[-15,-.2,null],[-5,null,null]])assert.equal(habit(t,s),k);
+const t='2026-12-27T23:00',sample={time:[t],temperature_2m:[-2],snowfall:[.2],weather_code:[71],surface_pressure:[970],temperature_850hPa:[-10.9],relative_humidity_850hPa:[99],geopotential_height_850hPa:[1510],geopotential_height_700hPa:[3010]};
+const raw=analyse(sample,0,55);
+assert.equal(raw.shape,'plate');
+assert(Math.abs(raw.best.si-2.1)<.1);
+const kma={hours:{[t]:{source:'실황',temp:1,pty:0,sky:1}},upper:{[t]:[{p:850,t:-6,rhw:78},{p:700,t:-15,rhw:99}]}};
+const dry=blendKma(raw,kma);assert(!dry.snowy);assert(!dry.shape);assert.equal(dry.snow,0);assert.equal(weather(dry),'sun');
+kma.hours[t].pty=6;
+const wet=blendKma(raw,kma);assert(wet.kim);assert.equal(weather(wet),'mixed');assert.equal(wet.ground,1);assert.equal(wet.shape,'dendrite');assert.equal(wet.snow,null);
+kma.upper[t].pop();assert.equal(blendKma(raw,kma).shape,'plate');
+assert.equal(analyse(sample,0,1600).shape,null);
+assert.equal(analyse({...sample,snowfall:[0],weather_code:[0]},0,55).shape,null);
+console.log('Snow habit and forecast merging tests passed');
