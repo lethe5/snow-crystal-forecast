@@ -153,18 +153,18 @@ function showMethod(){
       ?b.p+' hPa 층이 '+(growth?'선택한 그림에 가장 크게 기여합니다.':'성장에 가장 유리합니다.')+
         (selected.integrated?' 층 간 고도 차를 반영했습니다.':' 연속된 고도 자료가 부족해 층별 성장 지표만 비교했습니다.')
       :'얼음 기준 과포화도가 가장 높은 층을 강조했습니다. 결정이 자랄 과포화층은 찾지 못했습니다.';
-    const missing=selected.known?'강설 예보가 없어':'강설 여부를 알 수 없어';
-    $('profile').innerHTML='<table class="layers"><caption>'+(demo?'서울 예보 예시 · ':'')+stampText(selected.time)+
-      ' · '+(selected.kim?'KIM':'ECMWF IFS')+'</caption><thead><tr><th>기압<small>hPa</small></th><th>기온<small>°C</small></th>'+
-      '<th>습도<small>물 기준</small></th><th>과포화도<small>얼음 기준</small></th>'+(growth?'<th>성장</th>':'')+
+    const missing=selected.known?'강설 표시가 없어':'강설 여부를 알 수 없어';
+    $('profile').innerHTML='<table class="layers"><caption>'+(demo?'서울 과거 예시 · ':'')+stampText(selected.time)+
+      ' · '+weatherSources(selected).air+'</caption><thead><tr><th>기압<small>hPa</small></th><th>기온<small>°C</small></th>'+
+      '<th>습도<small>물 기준</small></th><th>과포화도<small>자체 계산</small></th>'+(growth?'<th>성장<small>자체 추정</small></th>':'')+
       '</tr></thead><tbody>'+rows+'</tbody></table><p class="small">'+reason+
       (growth?'':' '+missing+' 모양은 추정하지 않습니다.')+'</p>';
   }
-  if(!demo&&selected)sourceDetails(selected);
+  if(selected)sourceDetails(selected);
 }
 function pickHour(){
-  const day=selected.date;openPanel(dayString(day)+' 시간별 예보');
-  inside.innerHTML='<p class="small">한국 시간 기준입니다. 시각을 선택하면 해당 시간의 예보를 볼 수 있어요.</p><div class="hours"></div>';
+  const day=selected.date;openPanel(dayString(day)+' 시간별 날씨');
+  inside.innerHTML='<p class="small">한국 시간 기준입니다. 각 시각 아래에 강설 여부의 출처를 표시합니다. 결정 모양과 종류 수는 이 사이트의 자체 추정입니다.</p><div class="hours"></div>';
   let active;
   for(const a of hours.filter(a=>a.date===day)){
     const b=btn(a.time.slice(11,16),()=>{modal.close();choose(a)});
@@ -173,7 +173,11 @@ function pickHour(){
     const options=candidates(a);
     const kind=options.length>1?options.length+'종':shortNames[options[0]?.key]||'미정';
     extra.textContent=a.snowy?snowAmount(a).description+' · '+kind:'';
-    b.append(extra);
+    const source=document.createElement('small');
+    source.textContent=weatherSources(a).precip||'강설 자료 없음';
+    b.append(extra,source);
+    b.title=hourDescription(a,options.map(c=>c.key));
+    b.setAttribute('aria-label',b.title);
     b.setAttribute('aria-current',a===selected?'true':'false');if(a===selected)active=b;
     inside.lastChild.append(b)
   }
@@ -215,6 +219,12 @@ $('hourTrack').onkeydown=e=>{
     e.preventDefault();stepHour(e.key==='ArrowLeft'?-1:1,true);
   }
 };
+function hourDescription(a,keys){
+  const src=weatherSources(a);
+  return [stampText(a.time),weatherNames[weather(a)],'강설 여부 '+(src.precip||'자료 없음'),
+    '기온 '+short(a.ground)+' '+src.surface,'신적설 '+snowAmount(a).description+' '+src.snow,
+    keys.length?'자체 추정 '+keys.map(k=>kinds[k][0]).join(', '):''].filter(Boolean).join(' · ');
+}
 function hourColumn(a,max){
   const amount=snowAmount(a),keys=candidates(a).map(c=>c.key);
   const w=weather(a),button=btn('',()=>chooseReal(a),'slot');
@@ -235,7 +245,7 @@ function hourColumn(a,max){
   const time=document.createElement('time'),temp=document.createElement('span');
   time.textContent=a.time.slice(11,13)+'시';
   temp.textContent=short(a.ground);temp.className='temp';
-  const desc=[stampText(a.time),weatherNames[w],short(a.ground),'신적설 '+amount.description,...keys.map(k=>kinds[k][0])].join(' · ');
+  const desc=hourDescription(a,keys);
   button.setAttribute('aria-label',desc);button.title=desc;
   button.dataset.time=a.time;
   button.append(glyph,hint,plot,time,temp);
@@ -255,10 +265,11 @@ function showHours(a){
     track.replaceChildren(...day.map(h=>hourColumn(h,max)));
     track.scrollLeft=0;
     $('chartTitle').innerHTML=compact?'시간별 날씨':'시간별 신적설 <small>cm</small>';
-    put('chartNote',compact?(day.every(h=>h.known)?'이날은 눈 예보가 없어요.':'일부 시간의 자료가 없어요.'):'시각을 눌러 자세히 보기');
+    put('chartNote','지상 자료 · '+surfaceSummary(day));
     const notes=[];
-    if(day.some(h=>candidates(h).length>1))notes.push('‘종’은 후보 수');
-    if(!compact&&day.some(h=>!finite(snowAmount(h).amount)))notes.push('— 양 미제공');
+    if(compact)notes.push(day.every(h=>h.known)?'이날은 눈 표시가 없어요.':'일부 시간의 자료가 없어요.');
+    if(day.some(h=>h.shape))notes.push(day.some(h=>candidates(h).length>1)?'결정 그림과 후보 수는 자체 추정':'결정 그림은 자체 추정');
+    if(!compact&&day.some(h=>snowAmount(h).label==='—'))notes.push('— 양 미제공');
     if(snow&&day.some(h=>h.snowy&&!h.shape))notes.push('미정은 형태 판단 보류');
     put('chartKey',notes.join(' · '));
   }
@@ -276,7 +287,9 @@ function showHours(a){
 }
 function displayWeek(){
   const days=$('days'),today=present().slice(0,10);days.replaceChildren();
-  for(const d of [...new Set(hours.map(a=>a.date))].filter(d=>d>=today).slice(0,7)){
+  const dates=[...new Set(hours.map(a=>a.date))].filter(d=>d>=today).slice(0,7);
+  put('weekSource',surfaceSummary(hours.filter(a=>dates.includes(a.date)))+' 시간별 자료 요약');
+  for(const d of dates){
     const all=hours.filter(a=>a.date===d);
     const rem=all.filter(a=>a.time>=present());
     const pool=rem.length?rem:all, r=representative(pool);
@@ -286,8 +299,9 @@ function displayWeek(){
     const lo=short(Math.min(...temps)),hi=short(Math.max(...temps));
     const b=btn('',()=>chooseReal(d===today&&!pool.some(a=>a.snowy)?pool[0]:r),'day');
     b.dataset.date=d;
-    b.setAttribute('aria-label',dayString(d)+' '+weatherNames[w]+', 최저 '+lo+' 최고 '+hi);
-    b.title=weatherNames[w]+' · '+(r.snowy?'눈 예보 보기':'시간별 예보 보기');
+    const source=surfaceSummary(all);
+    b.setAttribute('aria-label',dayString(d)+' '+weatherNames[w]+', 최저 '+lo+' 최고 '+hi+' · '+source+' 시간별 자료 요약');
+    b.title=weatherNames[w]+' · '+source+' · 시간별 자료 보기';
     b.innerHTML='<span class="dateLabel"><b>'+(d===today?'오늘':dayName(d))+'</b><em>'+Number(d.slice(5,7))+'.'+Number(d.slice(8,10))+'</em><svg class="oval" preserveAspectRatio="none" viewBox="0 0 90 38" aria-hidden="true"><path d="M70 4C47-1 2 5 2.8 21S55 39 78 28C98 19 84 3 61 3Q35 2 21 9" fill="none" stroke="#111" stroke-width="1.28" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span>'+iconFor(w)+'<span class="temps"><span class="low">'+lo+'</span><span>'+hi+'</span></span>';
     days.append(b)
   }
@@ -295,8 +309,8 @@ function displayWeek(){
 }
 let city=cities[0],hours=[],selected=null,drawn='',demo=false,cacheMsg='',ticket=0,controller,loadTime=0;
 try{city=cities[Number(localStorage.getItem('snow.last'))]||cities[0]}catch{}
-function illustrate(key){
-  const forecast=!!key;
+function illustrate(key,count=1){
+  const estimate=!!key;
   key=key||'dendrite';
   const v=kinds[key];
   if(drawn!==key){
@@ -304,18 +318,19 @@ function illustrate(key){
     const size=Math.min(1350,Math.max(350,Math.round(width*Math.max(window.devicePixelRatio||1,2))));
     inkPlate($('art'),key,size);drawn=key;
   }
-  put('latin',v[1]);put('caption',forecast?'구름 속 성장 예시 · '+v[0]:v[0]+' · 참고 그림');
+  put('latin',v[1]);put('caption',estimate?v[0]+' · 자체 추정'+(count>1?' ('+count+'종 중 하나)':''):v[0]+' · 참고 그림');
   $('art').setAttribute('aria-label',$('caption').textContent)
 }
 $('whyShare').onclick=()=>{
-  openPanel('성장 조건 비중');
+  openPanel('성장 조건 비중 · 자체 추정');
   inside.innerHTML='<article class="detail"><p>기온과 기압, 수증기가 얼음 포화량을 얼마나 넘는지에 따라 각 층에서 결정이 자라기 좋은 정도를 비교합니다. 연속된 자료가 있으면 고도 간격도 반영합니다. 한 층에 후보가 여럿이면 그 층의 몫을 똑같이 나눕니다. 후보마다 모든 층에서 받은 몫을 합쳐 비중을 구합니다.</p><p>이 수치는 구름 속 조건을 비교하는 데 쓰입니다. 지상에서 그 모양의 눈을 볼 확률을 뜻하지 않습니다. 모든 후보의 비중이 같으면 공동 후보로 표시합니다.</p></article>';
 };
 // The selected picture and the displayed sounding refer to the same layer.
 let viewLayer=null;
 function showOrigin(a,key,l){
   viewLayer=l;
-  measure('air',l?.t,'°C');put('pressure',l?l.p+' hPa':'');
+  measure('air',l?.t,'°C');put('airSource',l?weatherSources(a).air+' · '+l.p+'\u00a0hPa':'');
+  put('iceSource',l?'얼음 기준 · 자체 계산':'');
   if(l&&Math.abs(l.si)<.05)put('ice',excessText(l.si));
   else measure('ice',l?.si,'%');
   const variations=$('variants');
@@ -373,7 +388,7 @@ function showDescent(a,key,l,d,changes,index=0){
   inside.append(article);
   const heading=text=>{const h=document.createElement('h3');h.textContent=text;article.append(h)};
   const para=(text,cls='')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;article.append(p);return p};
-  para(stampText(a.time)+' · '+kinds[key][0],'small');
+  para(stampText(a.time)+' · '+kinds[key][0]+' · 낙하 중 변화는 자체 추정입니다.','small');
   if(changes.length){
     const options=document.createElement('div');
     options.className='effects';
@@ -402,9 +417,10 @@ function showDescent(a,key,l,d,changes,index=0){
     select(index);
     para((changes.length>1?'각 변화는 따로 그린 예시입니다. ':'오른쪽은 변화 예시입니다. ')+'실제 눈송이의 모양과 크기는 땅에 닿기까지 어떤 곳을 지나는지에 따라 달라집니다.','small');
   }else{
-    para(fallUncertain(d)+' 예보 그림은 구름 속에서 자랄 수 있는 모양입니다. 땅에 닿을 때까지 그 모양이 유지될지는 알 수 없습니다.');
+    para(fallUncertain(d)+' 그림은 구름 속에서 자랄 수 있는 모양입니다. 땅에 닿을 때까지 그 모양이 유지될지는 알 수 없습니다.');
   }
-  heading('지상 부근');
+  const src=weatherSources(a);
+  heading(src.surface?'지상 부근 · '+src.surface:'지상 부근');
   const nearGround={mixed:'비와 눈이 섞여 내릴 수 있습니다.',melt:'지상 부근에서 눈이 녹기 쉽습니다.',
     dry:'기온이 영상이어도 공기가 건조하면 눈이 수증기로 변하면서 작아질 수 있습니다.',
     warm:'습도와 낙하 시간에 따라 눈이 녹는 정도가 달라집니다.'};
@@ -430,7 +446,7 @@ function showDescent(a,key,l,d,changes,index=0){
   }
   const fmt=x=>!finite(x)?'—':x===0?'0':x<.000001?'<0.001':String(+(x*1000).toFixed(3));
   const steps=document.createElement('details');
-  const head=document.createElement('summary');head.textContent='높이별 예보 자료';
+  const head=document.createElement('summary');head.textContent='높이별 자료 · '+src.air;
   const table=document.createElement('table');table.className='layers';
   table.innerHTML='<thead><tr><th>기압<small>hPa</small></th><th>기온<small>°C</small></th><th>구름물</th><th>얼음</th><th>눈</th><th>연직풍<small>m/s</small></th></tr></thead>';
   const body=table.createTBody();
@@ -457,13 +473,12 @@ function showDescent(a,key,l,d,changes,index=0){
     const terms=[!d.liquidKnown&&'물방울이 얼어붙는지',!d.iceKnown&&'결정들이 엉기는지'].filter(Boolean);
     para('구름 자료가 부족한 높이에서는 '+terms.join(', ')+' 판단하기 어렵습니다.','small');
   }
-  para('같은 지점과 시각의 높이별 예보를 비교했습니다. 실제 눈송이의 이동 경로는 알 수 없습니다.','small');
+  para('같은 지점과 시각의 높이별 기상자료를 비교했습니다. 실제 눈송이의 이동 경로는 알 수 없습니다.','small');
 }
 function showCandidates(a){
   const list=candidates(a),group=$('choicesArt');
   group.replaceChildren();$('alternatives').hidden=list.length<2;
-  illustrate(list[0]?.key);
-  if(list.length<2){showOrigin(a,list[0]?.key,list[0]?.layer||a.best);return}
+  if(list.length<2){illustrate(list[0]?.key);showOrigin(a,list[0]?.key,list[0]?.layer||a.best);return}
   const tied=Math.abs(list[0].share-list.at(-1).share)<1e-9;
   put('shareNote',tied?'동일 조건 · 순위 없음':'관측 확률과 다릅니다');
   const percentages=list.map(item=>Math.round(item.share*100));
@@ -472,11 +487,9 @@ function showCandidates(a){
   if(!tied&&list[0].share>list[1].share&&leading>percentages[1])percentages[0]=leading;
   const select=key=>{
     for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.key===key));
-    illustrate(key);
+    illustrate(key,list.length);
     showOrigin(a,key,list.find(item=>item.key===key).layer);
     put('headline',kinds[key][0]);
-    put('caption','구름 속 후보 '+list.length+'종 중 하나 · '+kinds[key][0]);
-    $('art').setAttribute('aria-label',$('caption').textContent);
     put('summary',a.mixed||a.rain>0?'비와 섞여 내리며 지상에서 모양이 달라질 수 있어요.':kinds[key][2]);
   };
   for(const [i,{key,share}] of list.entries()){
@@ -484,7 +497,7 @@ function showCandidates(a){
     const value=document.createElement('b');
     value.textContent=tied?'공동 후보':share<.005?'1% 미만':percentages[i]>=100?'99% 초과':percentages[i]+'%';
     b.dataset.key=key;
-    b.setAttribute('aria-label',kinds[key][0]+' 그림 보기 · 성장 조건 비중 '+value.textContent);
+    b.setAttribute('aria-label',kinds[key][0]+' 그림 보기 · 자체 추정 비중 '+value.textContent);
     b.prepend(thumbnail(key,window.innerWidth<=760?36:47));b.append(value);group.append(b);
   }
   select(list[0].key);
@@ -497,27 +510,41 @@ function excessText(si){
   if(si< -EPS&&si>-.05)return '−0.05% 초과';
   return degree(si)+'%';
 }
+function showWeather(a){
+  const src=weatherSources(a);
+  $('localSource').hidden=!a.kma;
+  put('localSource',a.kim?'기상청 · KIM':'기상청');
+  $('globalSource').hidden=!a.heights;
+  put('precipSource',src.precip);
+  put('precip',!a.known?'—':!a.snowy?'눈 없음':weatherNames[weather(a)]);
+  put('surfaceSource',src.surface);measure('surface',a.ground,'°C');
+  put('snowSource',src.snow);
+  $('snow').classList.toggle('unavailable',!src.snow);
+  if(!src.snow)put('snow',a.known?'양 미제공':'—');
+  else if(a.snowText)put('snow',a.snowText);
+  else measure('snow',a.snow,'cm',a.snow===0?0:2);
+}
 function choose(a){
   if(!a)return;
   selected=a;
-  put('localSource',a.kma?'기상청 '+a.kma+' · ':'');
-  put('globalSource',a.kim?'KIM · IFS':a.kma&&!a.heights?'상층 미수신':'ECMWF IFS');
+  showWeather(a);
   const now=present(),past=a.time<now,live=a.time===now;
   const layer=a.best,kind=a.shape;
   const date=dayString(a.date);
-  put('date',(demo?'예시 · ':past?'지난 예보 · ':'')+date);
+  put('date',(demo?'예시 · ':past?'지난 자료 · ':'')+date);
   put('time',a.time.slice(11,16));
-  $('pick').disabled=demo;$('now').hidden=live&&!demo;put('now',demo?'예보로':'현재로');
+  $('pick').disabled=demo;$('now').hidden=live&&!demo;put('now',demo?'내 지역으로':'현재로');
+  $('estimate').hidden=!kind;
   let title,text;
   if(!a.known){title='강설 자료 부족';text='강설 여부를 알 수 없어 모양을 추정하기 어려워요.'}
   else if(!a.snowy){
-    title=live?'지금은 눈 소식이 없어요':'눈 예보가 없어요';
+    title=live?'지금은 눈 소식이 없어요':'눈 소식이 없어요';
     const next=hours.find(h=>h.time>a.time&&h.snowy);
-    text=next?'다음 눈은 '+stampText(next.time)+'부터 예상돼요.':hours.some(h=>h.time>=a.time&&!h.known)?'남은 시간 중 일부 예보가 비어 있어요.':'남은 예보 기간에도 눈 소식이 없어요.';
-    if(past)text='이 시각에는 눈이 내릴 것으로 예보되지 않았어요.';
+    text=next?'다음 눈 소식 · '+stampText(next.time)+' ('+weatherSources(next).precip+')':hours.some(h=>h.time>=a.time&&!h.known)?'일부 시간의 강설 자료가 없어요.':'이후 자료에도 눈 소식이 없어 참고 그림을 보여 드려요.';
+    if(past)text='당시 자료에 눈이 표시되지 않아 결정 모양을 추정하지 않아요.';
   }else if(!kind){
     title='결정 예측이 어려워요';
-    text=layer?'눈 예보는 있지만 상층에서 과포화된 곳을 찾지 못했어요.':'눈 예보는 있지만 분석 가능한 상층 자료가 부족해요.';
+    text=layer?'강설 자료는 있지만 상층에서 과포화된 곳을 찾지 못했어요.':'강설 자료는 있지만 분석 가능한 상층 자료가 부족해요.';
   }else{
     const form=forms[kind],art=kinds[form.art];
     title=form.title||art[0];
@@ -531,10 +558,7 @@ function choose(a){
     put('summary','물 기준 습도가 100%에 이르면 ');
     $('summary').append(btn(kinds[art][0],()=>showPlate(art,other),'inline'),'도 가능해요.');
   }
-  measure('surface',a.ground,'°C');measure('snow',a.snow,'cm',a.snow===0?0:2);
-  if(a.snowText)put('snow',a.snowText);
-  else if(a.kma&&a.snowy&&!finite(a.snow))put('snow','양 미제공');
-  if(demo)action('현재 예보 다시 조회',()=>requestData());
+  if(demo)action('현재 기상자료 다시 조회',()=>requestData());
   else if(kind)action('');
   else{
     const future=hours.filter(h=>h.time>a.time&&h.time>=now&&h.snowy);
@@ -542,7 +566,7 @@ function choose(a){
     const prev=hours.filter(h=>h.time<now&&h.shape).at(-1);
     if(target){
       const next=target.shape||!a.snowy?target:future.find(h=>h.shape)||target;
-      action(next.shape?'다음 눈 결정 보기':'다음 눈 예보 보기',()=>choose(next));
+      action(next.shape?'다음 눈 결정 보기':'다음 강설 자료 보기',()=>choose(next));
     }
     else if(prev)action('지난 눈 결정 보기',()=>choose(prev));
     else action('서울 강설 예시 보기',()=>showSample(false));
@@ -557,7 +581,7 @@ function choose(a){
 function note(t){put('notice',t);$('notice').hidden=!t}
 function showSample(failed){
   demo=true;
-  note((failed?'현재 예보에 연결할 수 없어 ':'')+'서울의 '+archive.time[0].slice(0,4)+'년 '+stampText(archive.time[0])+' 예보 자료를 예시로 표시합니다. 현재 날씨와는 다릅니다.');
+  note((failed?'현재 자료에 연결할 수 없어 ':'')+'서울의 '+archive.time[0].slice(0,4)+'년 '+stampText(archive.time[0])+' ECMWF IFS 자료로 계산한 예시입니다. 현재 날씨와는 다릅니다.');
   choose(analyse(archive,0,archive.elevation));
   if(failed){$('now').hidden=true;put('updated','다시 조회')}
 }
@@ -572,10 +596,11 @@ function freshState(){
   $('hourly').hidden=$('alternatives').hidden=true;
   $('hourTrack').replaceChildren();delete $('hourTrack').dataset.date;
   $('choicesArt').replaceChildren();
-  put('localSource','');put('globalSource','ECMWF IFS');put('placeName',city[0]);put('headline','예보를 불러오는 중');put('summary','상층 기온과 습도를 확인하고 있어요.');
-  put('date','한국 표준시');put('time','');put('pressure','');put('updated','예보 조회 중');action('');
+  $('localSource').hidden=$('globalSource').hidden=$('estimate').hidden=true;
+  put('placeName',city[0]);put('headline','기상자료를 불러오는 중');put('summary','상층 기온과 습도를 확인하고 있어요.');
+  put('date','한국 표준시');put('time','');put('updated','자료 조회 중');action('');
   $('now').hidden=$('week').hidden=$('pick').disabled=true;
-  for(const key of ['surface','snow','air','ice'])put(key,'—');
+  for(const key of ['precip','surface','snow','air','ice']){put(key,'—');put(key+'Source','')}
   illustrate(null)
 }
 async function requestData(preserve=false){
@@ -602,7 +627,7 @@ async function requestData(preserve=false){
       if(cached&&Date.now()>=cached.savedAt&&Date.now()-cached.savedAt<6*3600000){
         const list=decode(cached.data);
         if(list.some(a=>a.time===present())){
-          hours=list;savedAt=cached.savedAt;cacheMsg='새 자료에 연결하지 못해 '+stampText(stamp(savedAt))+'에 저장한 예보를 표시합니다.'
+          hours=list;savedAt=cached.savedAt;cacheMsg='ECMWF IFS에 연결하지 못해 '+stampText(stamp(savedAt))+'에 저장한 IFS 자료를 사용합니다.'
         }
       }
     }catch{}
@@ -616,12 +641,12 @@ async function requestData(preserve=false){
     if(hours.length)hours=hours.map(row=>blendKma(row,kma));
     else{
       hours=kmaOnly(kma);savedAt=kma.time;
-      cacheMsg='상층 예보를 불러오지 못해 기상청 지상 자료만 표시합니다.';
+      cacheMsg='ECMWF IFS 자료를 불러오지 못해 기상청 지상 자료만 표시합니다.';
     }
   }
   loadTime=Date.now();
   if(!hours.length){
-    put('headline','예보를 불러올 수 없어요');put('summary','인터넷 연결을 확인한 뒤 다시 조회해 주세요.');
+    put('headline','기상자료를 불러올 수 없어요');put('summary','인터넷 연결을 확인한 뒤 다시 조회해 주세요.');
     put('date','자료 연결 실패');put('updated','다시 조회');action('서울 강설 예시 보기',()=>showSample(true));return
   }
   displayWeek();put('updated',stamp(savedAt).slice(11)+' 조회');

@@ -5,6 +5,7 @@ const {habit, forms, kinds, analyse, blendKma, weather, denseCloud, representati
   Function(code+';return {habit,forms,kinds,analyse,blendKma,weather,denseCloud,representative,saturationRatio,iceExcess}')();
 const {descent,profileLevel,candidates,vaporTransfer,warmPhase,forecastProfile,refinements,heightAt,snowAmount} =
   Function(code+';return {descent,profileLevel,candidates,vaporTransfer,warmPhase,forecastProfile,refinements,heightAt,snowAmount}')();
+const {weatherSources,surfaceSummary}=Function(code+';return {weatherSources,surfaceSummary}')();
 const near = (actual, expected, tol = .001) =>
   assert(Math.abs(actual - expected) < tol, actual+' should be near '+expected);
 
@@ -79,6 +80,28 @@ assert.equal(weather(mixed), 'mixed');
 assert.equal(mixed.ground, 1);
 assert.equal(mixed.snow, null);
 assert.equal(mixed.shape, 'plate');
+// An observation can sit alongside a short-term snowfall forecast and an IFS temperature.
+const mergeSurface=fields=>blendKma(raw,{hours:{[time]:fields}});
+const obs=mergeSurface({source:'실황',pty:3,snowText:'0.8 cm',snowCm:.8});
+assert.deepEqual(weatherSources(obs),{
+  precip:'기상청 실황',surface:'ECMWF IFS',snow:'기상청 단기예보',air:'ECMWF IFS'
+});
+assert.deepEqual(weatherSources(mixed),{
+  precip:'기상청 실황',surface:'기상청',snow:'',air:'기상청 KIM'
+});
+assert.equal(snowAmount(sunny).amount,undefined); // PTY alone is not a measured 0 cm.
+assert.equal(snowAmount(mergeSurface({source:'단기',pty:0,snowText:'0 cm',snowCm:0})).amount,0);
+assert.equal(weatherSources(mergeSurface({source:'초단기',pty:6})).precip,'기상청 초단기예보');
+assert.equal(weatherSources(mergeSurface({source:'단기',pty:3})).precip,'기상청 단기예보');
+assert.deepEqual(weatherSources(mergeSurface({source:'실황',temp:0})),{
+  precip:'ECMWF IFS',surface:'기상청',snow:'ECMWF IFS',air:'ECMWF IFS'
+});
+assert.deepEqual(weatherSources({known:false}),{precip:'',surface:'',snow:'',air:''});
+assert.equal(surfaceSummary([mixed]),'기상청');
+assert.equal(surfaceSummary([clear]),'ECMWF IFS');
+assert.equal(surfaceSummary([obs]),'기상청 · ECMWF IFS');
+assert.equal(surfaceSummary([mixed,clear]),'기상청 · ECMWF IFS');
+assert.equal(surfaceSummary([{}]),'자료 없음');
 near(mixed.best.si, 14.693);
 near(mixed.best.rhw, 99);
 const humid = rhw => kma([lower,{...upper,rhw}]);

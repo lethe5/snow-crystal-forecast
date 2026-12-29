@@ -44,15 +44,17 @@ function blendKma(row,data){
   const s=data.hours[row.time];
   if(!s)return row;
   const a={...row,kma:s.source,kmaTime:data.time,point:data.point,km:data.km,sonde:data.sonde};
-  if(finite(s.temp)){a.ground=s.temp;a.reh=s.reh}
+  if(finite(s.temp)){a.kmaTemp=true;a.ground=s.temp;a.reh=s.reh}
   const p=s.pty;
   if(Number.isInteger(p)){
+    a.kmaPrecip=true;
     a.snowy=[2,3,6,7].includes(p);
     a.known=true;
     a.mixed=[2,6].includes(p);
     a.rain=0;
     const sky=({1:0,3:2,4:3})[s.sky];
-    a.code=a.snowy?71:p===0?(sky??([0,1,2,3,45,48].includes(row.code)?row.code:null)):61;
+    a.ifsSky=p===0&&sky==null&&[0,1,2,3,45,48].includes(row.code);
+    a.code=a.snowy?71:p===0?(sky??(a.ifsSky?row.code:null)):61;
     a.snow=a.snowy?null:0;
   }
   if(s.snowText&&/^[0-9.]+ cm( 이상| 미만)?$/.test(s.snowText)){
@@ -84,18 +86,39 @@ function kmaOnly(data){
     return blendKma({time,date:time.slice(0,10),layers:[],best:null,shape:null,known:false,snowy:false},data)
   });
 }
+// PTY, temperature and SNO may come from three different releases.
+// Only PTY carries a release label. SNO is always from the short-term forecast.
+const kmaLabels={실황:'기상청 실황',초단기:'기상청 초단기예보',단기:'기상청 단기예보'};
+function weatherSources(a){
+  const ifs='ECMWF IFS';
+  const precip=a.kmaPrecip?(kmaLabels[a.kma]||'기상청'):a.known?ifs:'';
+  const surface=finite(a.ground)?(a.kmaTemp?'기상청':ifs):'';
+  const snow=a.snowText?kmaLabels.단기:!a.kmaPrecip&&finite(a.snow)?ifs:'';
+  const air=a.best?(a.kim?'기상청 KIM':ifs):'';
+  return {precip,surface,snow,air};
+}
+function surfaceSummary(rows){
+  const kma=rows.some(a=>a.kmaPrecip||a.kmaTemp||a.snowText);
+  const ifs=rows.some(a=>a.ifsSky||(!a.kmaPrecip&&(a.known||finite(a.code)))||(!a.kmaTemp&&finite(a.ground)));
+  return [kma&&'기상청',ifs&&'ECMWF IFS'].filter(Boolean).join(' · ')||'자료 없음';
+}
 function sourceDetails(a){
-  if(!a?.kma)return;
   const intro=document.createElement('p');
-  intro.textContent='기상청 '+a.kma+' 자료 · '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+' · '+stamp(a.kmaTime).slice(5).replace('T',' ')+' 수집. '+(a.kim?'상층은 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF 자료이며 중간 고도는 기압의 로그값으로 보간합니다.':a.best?'상층은 ECMWF 자료입니다.':'이 시각의 상층 자료가 없습니다.');
+  const src=weatherSources(a);
+  intro.textContent='강설 여부 · '+(src.precip||'자료 없음')+' / 지상 기온 · '+(src.surface||'자료 없음')+' / 신적설 · '+(src.snow||'자료 없음');
+  intro.className='small';
   $('profile').prepend(intro);
+  const detail=document.createElement('p');
+  detail.textContent=(a.kma?'기상청 자료는 '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+'에서 '+stamp(a.kmaTime).slice(5).replace('T',' ')+'에 수집했습니다. ':'')+
+    (a.kim?'상층은 기상청 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF 자료이며 중간 고도는 기압의 로그값으로 보간합니다.':a.best?'상층 기온과 습도는 ECMWF IFS 자료입니다.':'이 시각에 분석 가능한 영하의 상층 자료가 없습니다.');
+  intro.after(detail);
   if(a.kim){
     const fields=[['tqc','구름물'],['tqi','구름얼음'],['tqs','눈 함량'],['w','연직풍']];
     const available=fields.filter(([key])=>a.profile.some(l=>finite(l[key]))).map(([,label])=>label);
     const coverage=document.createElement('p');coverage.className='small';
     coverage.textContent='지형 위 KIM 자료 '+a.profile.length+'개 층을 확인했습니다. '+
       (available.length?'추가 자료 · '+available.join(' · '):'이 시각은 구름물·얼음·눈 함량과 연직풍 자료가 없습니다.');
-    intro.after(coverage);
+    detail.after(coverage);
   }
   const s=a.sonde;
   if(!s||!Array.isArray(s.layers)||!s.layers.length)return;

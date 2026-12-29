@@ -6,11 +6,11 @@ const kinds={
   sector:['부채꼴 판상 결정','Sectored Plate','육각판의 여섯 꼭짓점에서 넓은 가지가 부채처럼 퍼집니다.','−20~−8°C에서 물 기준 상대습도가 100%에 이르면 가지가 발달할 수 있습니다.'],
   dendrite:['수지상 결정','Stellar Dendrite','여섯 갈래로 뻗은 가지에 더 작은 곁가지가 자랍니다.','−15°C 부근에서 수증기가 특히 풍부할 때 나타나는 곁가지 성장의 예입니다.'],
   poly:['판상 다결정','Crossed Plates','하나의 축을 따라 얇은 판들이 서로 다른 방향으로 자라며 교차합니다.','−22°C 이하의 추운 층에서 나타나는 판상 다결정의 한 예입니다.'],
-  rosette:['기둥형 다결정','Bullet Rosette','총알 모양의 얼음 기둥 여러 개가 한 중심에서 방사상으로 뻗습니다.','주로 약 −45°C보다 낮은 온도에서 자랍니다. 이 예보는 −40°C까지만 분석하므로 도감에서만 볼 수 있습니다.'],
+  rosette:['기둥형 다결정','Bullet Rosette','총알 모양의 얼음 기둥 여러 개가 한 중심에서 방사상으로 뻗습니다.','주로 약 −45°C보다 낮은 온도에서 자랍니다. 이 사이트는 −40°C까지만 분석하므로 도감에서만 볼 수 있습니다.'],
   short:['짧은 기둥형','Short Column','육각기둥의 길이가 폭보다 조금 더 깁니다.','얼음 기준 과포화도가 낮아 천천히 자랄 때 나타날 수 있는 모양입니다.'],
   needle:['바늘형 결정','Ice Needle','폭에 비해 길이가 아주 길어 가느다란 바늘처럼 보입니다.','−5°C 부근에서 볼 수 있는 기둥형 결정의 한 예입니다.'],
   hollow:['속 빈 기둥형','Hollow Column','기둥 양쪽 끝의 테두리가 더 빨리 자라 안쪽이 움푹 파입니다.','−5°C 부근의 실험에서 관찰된 형태입니다. 기온과 습도만으로 끝이 얼마나 패일지는 알 수 없습니다.'],
-  fern:['고사리형 수지상','Fernlike Dendrite','곁가지가 촘촘히 갈라져 고사리 잎처럼 보입니다.','한 결정에서 가지가 여러 번 갈라진 모양입니다. 예보에서는 수지상 결정에 포함합니다.'],
+  fern:['고사리형 수지상','Fernlike Dendrite','곁가지가 촘촘히 갈라져 고사리 잎처럼 보입니다.','한 결정에서 가지가 여러 번 갈라진 모양입니다. 이 사이트에서는 수지상 결정에 포함합니다.'],
   irregular:['불규칙 결정','Irregular Crystal','면마다 크기와 모양이 달라 한눈에 대칭을 찾기 어렵습니다.','−8°C 이하에서 과포화도가 낮을 때 가능한 여러 형태 중 하나입니다.'],
   capped:['양끝 판상 결정','Capped Column','짧은 기둥의 양 끝에 얇은 판이 하나씩 자랍니다.','먼저 기둥형으로 자란 결정이 판이 자라기 좋은 층으로 이동하면 생길 수 있습니다.'],
   rimed:['착빙 결정','Rimed Crystal','가지에 작은 얼음 알갱이가 맺혀 있습니다.','영하에서도 액체로 남아 있던 구름 속 물방울이 결정에 부딪혀 얼어붙은 모습입니다.']
@@ -74,7 +74,8 @@ function refinements(key,l){
 }
 // Ranges and missing values have no measurable bar height.
 function snowAmount(a){
-  if(!a.known)return {label:'—',description:'자료 없음'};
+  if(!a.known&&!a.snowText)return {label:'—',description:'자료 없음'};
+  if(a.kmaPrecip&&!a.snowText)return {label:'—',description:'양 미제공'};
   if(a.snowText&&/(미만|이상)$/.test(a.snowText)){
     return {label:a.snowText.replace(' cm ',''),description:a.snowText};
   }
