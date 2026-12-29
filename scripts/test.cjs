@@ -3,6 +3,8 @@ const assert = require('node:assert/strict'), fs = require('node:fs');
 const code = ['model','kma'].map(n => fs.readFileSync(__dirname+'/../site/'+n+'.js','utf8')).join('\n');
 const {habit, forms, kinds, analyse, blendKma, weather, denseCloud, representative, saturationRatio, iceExcess} =
   Function(code+';return {habit,forms,kinds,analyse,blendKma,weather,denseCloud,representative,saturationRatio,iceExcess}')();
+const {descent,profileLevel,candidates,vaporTransfer,warmPhase,forecastProfile,refinements,heightAt,snowAmount} =
+  Function(code+';return {descent,profileLevel,candidates,vaporTransfer,warmPhase,forecastProfile,refinements,heightAt,snowAmount}')();
 const near = (actual, expected, tol = .001) =>
   assert(Math.abs(actual - expected) < tol, actual+' should be near '+expected);
 
@@ -93,9 +95,15 @@ assert(dryKim.kim);
 assert.equal(dryKim.shape, null); // Valid dry levels override a supersaturated IFS profile.
 assert.equal(kma([lower,{...upper,t:-14.9,rhw:118.49/saturationRatio(-14.9)}]).shape, 'sector');
 const column = kma([{p:850,t:-5,rhw:100},{p:700,t:-30,rhw:100}]);
-assert.equal(column.best.p, 850);
-assert.equal(column.shape, 'column');
-near(column.best.excess, .164);
+// Water-saturated at both levels: the warmer column has more excess vapor,
+// yet slower normalized deposition due to heat removal and diffusivity.
+near(column.layers[0].excess, .164);
+near(column.layers[0].transfer*1e9,2.1943);
+near(column.layers[1].transfer*1e9,2.4924);
+assert.equal(column.best.p, 700);
+assert.equal(column.shape, 'poly');
+assert.deepEqual(candidates(column).map(x=>x.key),['poly','column']);
+near(candidates(column)[0].share,.5318);
 for (const profile of [[upper],[upper,upper],[lower,{...upper,rhw:105.01}],[upper,{...lower,t:0}]]) {
   const fallback = kma(profile);
   assert(!fallback.kim);
@@ -105,3 +113,85 @@ assert(!kma([lower,upper],3,ifs({},1500)).kim);
 assert.equal(kma([upper],3,clear).shape, raw.shape);
 assert.equal(kma([lower,upper],3,ifs({surface_pressure:[null]})).shape, null);
 console.log('Snow growth regions, layer selection and forecast merging tests passed');
+
+// Equal geometry and ventilation, independent of the direction of transfer.
+near(vaporTransfer(700,-15,.138749)*1e9,2.6463);
+near(vaporTransfer(700,-15,-.138749)*1e9,-2.6463);
+assert.equal(warmPhase(1000,2,90),'melt');
+assert.equal(warmPhase(1000,2,50),'dry');
+assert.equal(profileLevel(925,0,750,20,1016,37,true).phase,'dry');
+assert.equal(profileLevel(925,0,750,100,1016,37,true).phase,'neutral');
+const level=(p,t,z,si,extra)=>profileLevel(p,t,z,(si+100)/saturationRatio(t),1016,37,true,extra);
+const crystal=level(700,-15,2905,19.5);
+const needle=level(850,-5,1436,6);
+const cold=level(925,-2,733,1);
+const dryLevel=level(850,-7,1436,-5);
+const thaw=profileLevel(925,2,733,95,1016,37,true);
+const above=level(600,-20,4060,-9,{tqc:.0002});
+const drop=level(850,-6,1436,-3,{tqc:.0002,tqi:.00002,tqs:.0003,w:-.23});
+const fall=forecastProfile([above,thaw,drop,crystal],true);
+const way=descent(fall,fall.best);
+assert.deepEqual(way.path.map(l=>l.p),[700,850,925]);
+assert.deepEqual(way.melt,[thaw]);
+assert.deepEqual(way.dry,[drop]);
+assert.deepEqual(way.wet,[drop]);
+assert.deepEqual(way.both,[drop]);
+assert.equal(way.liquidKnown,false);
+assert.equal(descent({...fall,ground:2,reh:85,pressure:985},fall.best).surface,'melt');
+assert.equal(descent({...fall,ground:2,pressure:985},fall.best).surface,'warm');
+assert.equal(descent({...fall,ground:2,mixed:true},fall.best).surface,'mixed');
+assert.equal(descent(clear,raw.best),null);
+assert.equal(descent(fall,null),null);
+assert.deepEqual(candidates(clear),[]);
+assert.deepEqual(refinements('column',needle),['needle','hollow']);
+assert.deepEqual(refinements('column',level(850,-5,1436,1)),[]);
+assert.deepEqual(refinements('column',level(850,-5,1436,2)),['hollow']);
+assert.deepEqual(refinements('dendrite',crystal),['fern']);
+assert.deepEqual(refinements('plate',crystal),[]);
+assert.equal(descent(forecastProfile([cold,needle],true),needle).capped,true);
+const bottom=level(1000,-2,90,1);
+for(const profile of [[bottom,needle],[bottom,thaw,needle]]){
+  assert.equal(descent(forecastProfile(profile,true),needle).capped,false);
+}
+assert.equal(forecastProfile([bottom,thaw,needle],true).integrated,false);
+const full=forecastProfile([crystal,dryLevel,cold],true);
+assert(full.integrated);
+near(full.best.weight/full.best.transfer,(2905-1436)/2);
+assert(!forecastProfile([crystal,cold],true).integrated);
+const many=forecastProfile([cold,needle,level(700,-14,2905,2)],true);
+const list=candidates(many);
+near(list.reduce((v,x)=>v+x.share,0),1);
+assert(list.every(x=>kinds[x.key]&&x.layer.form&&x.share>0));
+const overlap=forecastProfile([profileLevel(925,-5,900,95.3,1016,37,true),
+  profileLevel(850,-11,1600,92.5,1016,37,true)],true);
+const combined=candidates(overlap);
+assert.equal(combined[0].key,'short');
+assert.equal(combined[0].layer.p,850);
+assert(!combined.some(x=>x.key==='column'));
+near(combined.reduce((v,x)=>v+x.share,0),1);
+assert.equal(candidates(raw).length,3);
+for(const item of candidates(raw))near(item.share,1/3,1e-12);
+assert.equal(Object.keys(kinds).length,13);
+assert.equal(snowAmount({known:true,snowText:'1 cm 미만'}).amount,undefined);
+assert.equal(snowAmount({known:true,snow:0}).amount,0);
+const interpolated=heightAt(raw,800);
+assert(interpolated>1436&&interpolated<2905);
+assert.equal(heightAt(raw,900),null);
+const extra=kma([{p:800,t:-9,rhw:97,tqc:0,tqi:-1,tqs:.00001,w:.12},lower,upper]);
+assert(extra.kim);
+const middle=extra.layers.find(l=>l.p===800);
+assert.equal(middle.tqc,0);
+assert.equal(middle.tqi,undefined);
+assert.equal(middle.tqs,.00001);
+assert.equal(middle.w,.12);
+assert(!extra.integrated); // A missing 750 hPa sample splits the profile.
+const ifsWarm=ifs({geopotential_height_925hPa:[750],temperature_925hPa:[2],
+  relative_humidity_925hPa:[90],vertical_velocity_925hPa:[-.06],relative_humidity_2m:[97]});
+assert.equal(ifsWarm.layers.length,1);
+assert.equal(descent(ifsWarm,ifsWarm.best).melt[0].w,-.06);
+const replaced=kma([lower,upper],3,ifsWarm);
+assert.equal(replaced.reh,undefined);
+assert.equal(replaced.profile.length,2);
+assert.equal(descent(replaced,replaced.best).melt.length,0);
+assert.equal(kma([upper],3,ifsWarm).profile[0].phase,'melt');
+console.log('Transfer, multi-level growth, fine shapes and descent checks passed');

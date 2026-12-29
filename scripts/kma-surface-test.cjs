@@ -16,7 +16,7 @@ async function run() {
       ...hour('14',{PTY:3,SNO:'1.1cm'}), ...hour('15',{TMP:-999,PTY:-1,SKY:'-99'}),
       ...hour('24',{TMP:-2,PTY:0}),...hour('00',{SNO:'2',PTY:3},'20270101')],
     [F]: [...hour('10',{T1H:-2,PTY:'6'}),...hour('11',{T1H:-1,PTY:7}),...hour('12',{PTY:3})],
-    [N]: obs({PTY:0,T1H:'-1.2'})
+    [N]: obs({PTY:0,T1H:'-1.2',REH:'93'})
   };
   const seen = {};
   const r = await make('09:51',async (e,p)=>{
@@ -27,7 +27,12 @@ async function run() {
   assert.deepEqual(r.errors,[]);
   assert.deepEqual(seen,{[V]:'0800',[F]:'0930',[N]:'0900'});
   const h = t => r.hours['2026-12-29T'+t+':00'];
-  assert.deepEqual(h('09'),{temp:-1.2,pty:0,sky:4,source:'실황'});
+  assert.deepEqual(h('09'),{temp:-1.2,reh:93,pty:0,sky:4,source:'실황'});
+  const releases = await make('09:51', async e=>ok(e===V?
+    [...hour('10',{PTY:3,TMP:1,REH:93}),...hour('11',{PTY:3,TMP:2,REH:101})]:
+    e===F?hour('10',{PTY:3,T1H:2}):[]));
+  assert.equal(releases.hours['2026-12-29T10:00'].reh,undefined);
+  assert.equal(releases.hours['2026-12-29T11:00'].reh,undefined);
   assert.deepEqual(h('10'),{temp:-2,pty:6,source:'초단기',snowText:'0.8 cm',snowCm:0.8});
   assert.equal(h('11').snowText,'5 cm 이상');assert.equal(h('11').snowCm,undefined);
   assert.equal(h('12').snowText,undefined);assert.equal(h('13').snowText,undefined);

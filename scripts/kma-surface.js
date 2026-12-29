@@ -65,6 +65,7 @@ async function kmaSurface(lat, lon, requestKma, now = Date.now()) {
       const v = Number(raw);
       if (item.category === 'PTY' && Number.isInteger(v) && v >= 0 && v <= (source === '단기' ? 4 : 7)) entry.pty = v;
       if (['T1H', 'TMP'].includes(item.category) && v >= -80 && v <= 60) entry.temp = v;
+      if (item.category === 'REH' && v >= 0 && v <= 100) entry.reh = v;
       if (item.category === 'SKY' && [1, 3, 4].includes(v)) entry.sky = v;
     }
     return Object.fromEntries(Object.entries(rows).filter(([, r]) => r.pty != null || r.temp != null || r.snowText));
@@ -97,6 +98,11 @@ async function kmaSurface(lat, lon, requestKma, now = Date.now()) {
       const old = hours[time] || {};
       const source = row.pty == null && old.pty != null ? old.source : part.source;
       const merged = { ...old, ...row, source };
+      // For ice-bulb calculations, use temperature and humidity from one release.
+      if (row.temp == null) {
+        if (old.reh == null) delete merged.reh;
+        else merged.reh = old.reh;
+      } else if (row.reh == null) delete merged.reh;
       if (merged.pty != null && merged.snowText && snow(merged.pty) !== (merged.snowCm !== 0)) {
         delete merged.snowText;
         delete merged.snowCm;

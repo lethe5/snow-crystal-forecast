@@ -1,7 +1,7 @@
 // Only this process receives the key. The deploy artifact contains site/ only.
 const fs=require('node:fs'), path=require('node:path');
 const {kmaSurface}=require('./kma-surface.js');
-const kimProfile=require('./kma-upper.cjs');
+const {collectProfiles}=require('./kma-upper.cjs');
 const sonde=require('./kma-sonde.cjs');
 const part=Number(process.env.REGION_PART);
 if(![0,1,2,3].includes(part))throw Error('Missing region partition');
@@ -92,7 +92,7 @@ async function collect(){
   }
   fs.mkdirSync(out,{recursive:true});
   const results=[],snowy=[];
-  let withUpper=0,noData=0;
+  let noData=0;
   const soundings=part===0||part===2?sonde(query,start).catch(()=>[]):[];
   async function pool(tasks,workers,handle){
     let idx=0;
@@ -114,10 +114,9 @@ async function collect(){
     if(results.length%50===0)console.log('KMA checks surface',results.length,'calls',sent);
   });
   snowy.sort((a,b)=>places.findIndex(p=>p[0]===a.lat&&p[1]===a.lon)-places.findIndex(p=>p[0]===b.lat&&p[1]===b.lon));
-  await pool(snowy,2,async data=>{
-    data.upper=await kimProfile(data.lat,data.lon,query,start,data.hours).catch(()=>({}));
-    if(Object.keys(data.upper).length)withUpper++;
-  });
+  // Complete the temperature and humidity pass first. Remaining allowance
+  // can then cover cloud liquid, cloud ice, snow and vertical wind in order.
+  const withUpper=await collectProfiles(snowy,pool,query,start);
   const radios=await soundings,processed=results.length;
   agent.destroy();
   console.log('KMA checks transport',JSON.stringify(issues));

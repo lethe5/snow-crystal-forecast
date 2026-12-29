@@ -29,12 +29,22 @@ async function localData(city,points){
   }catch{return null}
   finally{clearTimeout(timer)}
 }
+// KIM reports more pressure levels than the IFS height grid. Interpolate
+// log pressure strictly between neighboring IFS heights, never across gaps.
+function heightAt(row,p){
+  if(LEVELS.includes(p))return row.heights?.[p];
+  const i=LEVELS.findIndex(q=>q<p);
+  if(i<=0||!KIM_LEVELS.includes(p))return null;
+  const a=LEVELS[i-1],b=LEVELS[i],base=row.heights?.[a],top=row.heights?.[b];
+  if(!finite(base)||!finite(top)||top<=base)return null;
+  return base+(top-base)*Math.log(a/p)/Math.log(a/b);
+}
 function blendKma(row,data){
   if(!data)return row;
   const s=data.hours[row.time];
   if(!s)return row;
   const a={...row,kma:s.source,kmaTime:data.time,point:data.point,km:data.km,sonde:data.sonde};
-  if(finite(s.temp))a.ground=s.temp;
+  if(finite(s.temp)){a.ground=s.temp;a.reh=s.reh}
   const p=s.pty;
   if(Number.isInteger(p)){
     a.snowy=[2,3,6,7].includes(p);
@@ -55,16 +65,16 @@ function blendKma(row,data){
     const levels=new Map();
     for(const entry of profile){
       const {p,t,rhw}=entry||{};
-      const layer=growthLayer(p,t,row.heights?.[p],rhw,row.pressure,row.elevation,true);
+      const layer=profileLevel(p,t,heightAt(row,p),rhw,row.pressure,row.elevation,true,entry);
       if(layer)levels.set(p,layer);
     }
-    if(levels.size>=2){
-      a.layers=[...levels.values()].sort((l,r)=>r.p-l.p);
+    if([...levels.values()].filter(l=>l.t<0).length>=2){
+      a.profile=[...levels.values()];
       a.kim=true;
     }
   }
   // Surface observations can change the snow flag even with the original IFS profile.
-  return {...a,...forecastProfile(a.layers,a.snowy)};
+  return {...a,...forecastProfile(a.profile||a.layers,a.snowy,a.kim)};
 }
 function kmaOnly(data){
   if(!data?.hours)return [];
@@ -77,7 +87,7 @@ function kmaOnly(data){
 function sourceDetails(a){
   if(!a?.kma)return;
   const intro=document.createElement('p');
-  intro.textContent='기상청 '+a.kma+' 자료 · '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+' · '+stamp(a.kmaTime).slice(5).replace('T',' ')+' 수집. '+(a.kim?'상층은 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF를 썼습니다.':a.best?'상층은 ECMWF 자료입니다.':'이 시각의 상층 자료가 없습니다.');
+  intro.textContent='기상청 '+a.kma+' 자료 · '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+' · '+stamp(a.kmaTime).slice(5).replace('T',' ')+' 수집. '+(a.kim?'상층은 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF 자료이며 중간 고도는 기압의 로그값으로 보간합니다.':a.best?'상층은 ECMWF 자료입니다.':'이 시각의 상층 자료가 없습니다.');
   $('profile').prepend(intro);
   const s=a.sonde;
   if(!s||!Array.isArray(s.layers)||!s.layers.length)return;

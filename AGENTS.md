@@ -24,7 +24,7 @@ GitHub Pages가 `site/`를 정적 파일로 제공한다. 기상청 수집은 Gi
 | 화면 구조, CSS, 글꼴, 설명 문구 | `site/index.html` · CSS와 글꼴이 내장되어 있어 큰 글꼴 데이터는 편집 범위에서 제외한다. |
 | 지역 검색, 시간 선택, 주간 예보, 하단 출처 | `site/app.js`의 `choosePlace`, `pickHour`, `displayWeek`, `choose`, `requestData` |
 | 결정 그림과 도감 | `site/ink.js`의 `inkPlate`, `site/model.js`의 `kinds`, `site/app.js`의 `showAtlas` |
-| 기온·습도 처리, 과포화도, 결정 분류 | `site/model.js`의 `sourceUrl`, `analyse`, `iceExcess`, `growthLayer`, `habit`, `forecastProfile`, `forms` |
+| 기온·습도 처리, 과포화도, 결정 분류 | `site/model.js`의 `sourceUrl`, `analyse`, `iceExcess`, `growthLayer`, `habit`, `vaporTransfer`, `forecastProfile`, `candidates`, `refinements`, `descent` |
 | 기상청 자료 선택과 결합 | `site/kma.js`의 `localData`, `blendKma`, `kmaOnly`, `sourceDetails` |
 | 전국 수집과 지역 좌표 | `scripts/collect.cjs`, `scripts/points.json` |
 | 지상 실황·예보, KIM 상층, 레윈존데 해석 | `scripts/kma-surface.js`, `scripts/kma-upper.cjs`, `scripts/kma-sonde.cjs` |
@@ -33,12 +33,12 @@ GitHub Pages가 `site/`를 정적 파일로 제공한다. 기상청 수집은 Gi
 
 - 브라우저 스크립트는 전역 변수를 공유한다. `ink.js` → `model.js` → `kma.js` → `app.js` 순서를 유지한다. Pages가 하위 경로에서 열리므로 사이트 내부 링크와 파일 요청은 상대 경로를 사용한다.
 - 지역을 추가하면 `site/app.js`의 `cities`·`districts`와 `scripts/points.json`을 함께 확인한다. 도시 순서가 바뀌면 브라우저의 저장 지역과 캐시 인덱스도 바뀐다.
-- [Hueholt 등(2022)의 성장 도표](https://doi.org/10.1175/BAMS-D-21-0271.1)와 [공개 경계 자료](https://osf.io/g9vzj/)를 적용한다. `growthLayer`에서 두 자료의 습도 기준을 구분하고, `habit`에는 반올림 전 얼음 기준 과포화도(%)를 전달한다. 대표 층은 `forecastProfile`이 수증기 밀도 초과량(g/m³)으로 고른다. `shape`는 성장 구역이며 그림은 `forms[shape].art`로 찾는다. 여러 형태가 가능한 구역과 전이 구간은 특정 모양으로 단정하지 않는다.
+- [Hueholt 등(2022)의 성장 도표](https://doi.org/10.1175/BAMS-D-21-0271.1)와 [공개 경계 자료](https://osf.io/g9vzj/)를 적용한다. `growthLayer`에서 두 자료의 습도 기준을 구분하고, `habit`에는 반올림 전 얼음 기준 과포화도(%)를 전달한다. `profileLevel`은 지형 위 영상층도 낙하 조건용으로 유지한다. `forecastProfile`에서 McSnow 식 4의 수증기 이동 항과 연속된 층의 고도 간격을 반영한다. `shape`는 주된 성장 구역이며 화면은 `candidates`가 나눈 비중과 선택한 그림의 기여층을 사용한다. 기둥과 짧은 기둥은 합쳐 표시한다. 비중은 지상 관측 확률이 아니다. 예시 그림과 성장·낙하 식의 출처는 예측 원리 안에 둔다.
 
 ## 기상 자료와 표시 원칙
 
 1. [기상청 API허브](https://apihub.kma.go.kr/)의 실황, 초단기, 단기 순으로 지상 자료를 우선 적용한다. 해당 지역과 시각에 자료가 없을 때는 브라우저가 [Open-Meteo의 ECMWF IFS](https://open-meteo.com/en/docs/ecmwf-api) 예보를 사용한다. 지명 검색도 일부 Open-Meteo를 사용한다.
-2. 눈이 예보된 시각에는 KIM 상층 자료를 확인한다. 같은 시각에 지형 위 영하의 유효한 층이 2개 이상일 때 사용하며, 고도와 지면 기압은 ECMWF에서 얻는다. KIM은 물 기준, ECMWF는 혼합상 기준 상대습도를 사용하므로 과포화도 환산식을 구분한다. 레윈존데 관측은 비교용이다.
+2. 눈이 예보된 시각에는 KIM 상층 자료를 확인한다. 같은 시각에 지형 위 영하의 유효한 층이 2개 이상일 때 사용하며, 고도와 지면 기압은 ECMWF에서 얻는다. KIM은 물 기준, ECMWF는 혼합상 기준 상대습도를 사용하므로 과포화도 환산식을 구분한다. KIM 16개 층의 중간 고도는 IFS의 인접 높이로 보간한다. 구름물·구름얼음·눈 함량과 연직바람은 기본 자료 수집 후 한도 내에서만 요청한다. 레윈존데 관측은 비교용이다.
 3. 하단 출처와 **예측 원리**는 선택 시각에 실제로 적용한 자료에 맞춘다. `Open-Meteo · ECMWF IFS`만 표시되면 해당 시각에 기상청 자료가 결합되지 않은 상태다. 강설 예보가 없거나 유효한 과포화 층을 찾지 못하면 그림을 참고용으로 표시한다. 결정 유형은 구름 속 성장 조건을 바탕으로 한 추정이다.
 4. `site/latest.json`의 저장소 기본값은 `{"enabled":false}`다. 배포 시 `incoming/part-*.json`을 모아 `site/latest.json`과 `site/data/{위도}_{경도}.json`을 생성한다. 좌표는 소수점 둘째 자리까지 고정한다. 생성된 예보 파일과 원본 응답은 커밋하지 않는다.
 5. 시각별 자료는 한국 시간 `YYYY-MM-DDTHH:00`을 키로 쓰고 수집 시각은 Unix 밀리초로 저장한다. 출처가 예상과 다르면 대표 지점까지 거리 8km 이내, 수집 후 4시간 이내, `latest.locations[key] === data.time`, `data.hours[선택시각]`과 `data.upper[선택시각]`을 순서대로 확인한다. 직전 자료를 재사용한 지역은 수집 시각이 배포 시각보다 이르다.
@@ -56,6 +56,8 @@ python -m http.server 48351 --bind 127.0.0.1 --directory site
 ```sh
 node --check site/app.js
 node --check site/model.js
+node --check site/ink.js
+node --check site/kma.js
 node --check scripts/collect.cjs
 node --check scripts/assemble.cjs
 node scripts/kma-surface-test.cjs

@@ -1,190 +1,373 @@
-// Illustration plates. Seeded, layered strokes keep each drawing stable as the viewport changes.
+// Original pen drawings in a 500-unit square. The clock strip gets simpler outlines.
 function inkPlate(canvas,kind='dendrite',size=1350){
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d'),tiny=size<=192;
   canvas.width=canvas.height=size;
   c.setTransform(size/500,0,0,size/500,size/2,size/2);
-  c.lineJoin='round'; c.lineCap='round';
-  let seed=335325;
-  const rnd=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-  const noise=(v=1)=>(rnd()-.5)*2*v;
-  const rad=Math.PI/180, black='#141414';
-  function at(x,y,deg,sx,sy,draw){c.save();c.translate(x,y);c.rotate(deg*rad);c.scale(sx,sy);draw();c.restore()}
-  function ray(fn){for(let i=0;i<6;i++)at(0,0,60*i,1,1,()=>fn(i))}
-  function sides(fn){for(let s of [-1,1])at(0,0,0,1,s,fn)}
-  function mark(x,y,r,opacity=1) { c.fillStyle=black;c.globalAlpha=opacity;c.beginPath();c.ellipse(x,y,r,r*(.6+rnd()),noise(3),0,7);c.fill() }
-  function path(pts,w=1,alpha=1,fill=null,rough=.3) {
-    let x=pts[0],y=pts[1]; c.beginPath();c.moveTo(x,y);
-    for(let j=2;j<pts.length;j+=2){
-      const X=pts[j],Y=pts[j+1],n=Math.ceil(Math.hypot(X-x,Y-y)/10);
-      for(let t=1;t<n;t++)c.lineTo(x+(X-x)*t/n+noise(rough),y+(Y-y)*t/n+noise(rough));
-      c.lineTo(X,Y);x=X;y=Y;
+  c.lineJoin='round';c.lineCap='round';
+  const black='#121211',paper='#ffffff',rad=Math.PI/180;
+  let seed=582+kind.length;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const jitter=a=>a*(random()*2-1);
+  const lerp=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k);
+  const inner=(ps,k,center=[0,0])=>ps.map(p=>lerp(center,p,k));
+  const polar=(r,a)=>[r*Math.cos(a*rad),r*Math.sin(a*rad)];
+  const hex=(r,turn=0)=>Array.from({length:6},(_,i)=>polar(r,i*60+turn));
+  function at(x,y,a,sx,sy,draw){
+    c.save();c.translate(x,y);c.rotate(a*rad);c.scale(sx,sy);draw();c.restore();
+  }
+  const rays=draw=>{for(let i=0;i<6;i++)at(0,0,60*i,1,1,()=>draw(i))};
+  const mirror=draw=>{for(let s of [-1,1])at(0,0,0,1,s,()=>draw(s))};
+  function line(points,w=1,opacity=1,fill='',closed=false){
+    let [x,y]=points[0];
+    c.beginPath();c.moveTo(x,y);
+    for(let i=1;i<points.length+(closed?1:0);i++){
+      const [u,v]=points[i%points.length];
+      const steps=tiny?1:Math.ceil(Math.hypot(u-x,v-y)/7);
+      for(let j=1;j<steps;j++)c.lineTo(x+(u-x)*j/steps+jitter(.31),y+(v-y)*j/steps+jitter(.31));
+      c.lineTo(u,v);x=u;y=v;
     }
-    c.globalAlpha=alpha;
-    if(fill){c.closePath();c.fillStyle=fill;c.fill()}
-    if(w>0){c.lineWidth=w;c.strokeStyle=black;c.stroke()}
+    if(closed)c.closePath();
+    c.globalAlpha=opacity;
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(w>0){c.lineWidth=tiny?Math.max(5,w*3.4):w;c.strokeStyle=black;c.stroke()}
+    c.globalAlpha=1;
   }
-  function ink(x,y,u,v,w=1,a=1) {
-    const d=Math.hypot(u-x,v-y)||1,ox=w*(v-y)/d,oy=w*(x-u)/d;
-    path([x,y,x+(u-x)*.28+ox*.55,y+(v-y)*.28+oy*.55,u,v,x+(u-x)*.4-ox*.6,y+(v-y)*.4-oy*.6],0,a,black,w*.14);
+  const polygon=(ps,w=2,fill=paper,alpha=1)=>line(ps,w,alpha,fill,true);
+  function nib(a,b,w=1,alpha=1){
+    const x=b[0]-a[0],y=b[1]-a[1],d=Math.hypot(x,y)||1;
+    const m=lerp(a,b,.33),n=(tiny?Math.max(7,w):w)*.56/d;
+    polygon([a,[m[0]-y*n,m[1]+x*n],b,[m[0]+y*n,m[1]-x*n]],0,black,alpha);
   }
-  function hex(r,w=1,fill='white',rot=0){
-    let p=[];for(let i=0;i<6;i++)p.push(Math.cos((rot+60*i)*rad)*r,Math.sin((rot+60*i)*rad)*r);
-    path(p,w,1,fill)
+  function dot(x,y,r,alpha=1){
+    c.globalAlpha=alpha;c.fillStyle=black;c.beginPath();
+    c.ellipse(x,y,r,r*(1+jitter(.31)),jitter(2),0,Math.PI*2);c.fill();c.globalAlpha=1;
   }
-  function core(){
-    hex(41,1.9);hex(38,.9);hex(33,1);hex(28,2);hex(21,1,'white',30);
-    ray(()=>{
-      ink(12,0,39,0,2.7);
-      path([15,0,27,-5,34,0,27,5,15,0],.9);
-      for(let k=0;k<5;k++)ink(31-k,4+k*1.2,36-k,6+k*1.2,.95);
-      path([28,5,29,13,23,14],.8);
+  // Short parallel cuts along the edge of a facet.
+  function hatch(a,b,delta,count,intensity=1){
+    if(tiny)return;
+    for(let j=0;j<count;j++){
+      const p=lerp(a,b,(j+random())/count),k=.2+random()*.82;
+      nib(p,[p[0]+delta[0]*k+jitter(.9),p[1]+delta[1]*k+jitter(.8)],(.5+random()*1.13)*intensity,.82);
+    }
+  }
+  function center(r){
+    polygon(hex(r),2.3);
+    if(tiny){polygon(hex(r*.48),1.3,black);return}
+    polygon(hex(r*.9),1.1);
+    polygon(hex(r*.68,30),1.15);
+    rays(()=>{
+      nib([r*.24,0],[r*.9,0],r*.105);
+      line([[r*.88,0],[r*.55,r*.12],[r*.36,0]],.86);
+      nib([r*.55,r*.12],[r*.57,r*.36],1.3);
     });
-    hex(14,1.4);hex(10,.7);hex(5,1.4,black);hex(3,.5)
+    polygon(hex(r*.32),2.1);polygon(hex(r*.18),1.1,black);polygon(hex(r*.09),.6);
   }
-  // Faceted shafts, split tips and tapering hatches along the shaded edge.
-  function spine(L,W,detail){
-    const a=W*.67,b=L*.79,d=L-W*.9;
-    path([0,-a,L*.15,-W*.88,b,-W,d,-a,L,0,d,a,b,W,L*.22,W,0,a],detail?1.9:1.4,1,'white');
-    path([1,0,L*.5,noise(.56),L-1,0],.8,.96);
-    sides(()=>{
-      ink(0,0,L*.86,W*.36,W*.34,.98);
-      path([3,a*.9,b,W*.76,d,a*.62,L-1,0],.66,.94);
-      ink(L*.26,W*.85,b,W*.94,1.3,.92);
-      for(let k=0;k<(detail?23:6);k++){
-        const x=L*(.06+rnd()*.83);
-        ink(x,W*.82,x+W*.6,W*rnd()*.49,.48+rnd()*.6,.97);
+  function basal(){
+    const outline=hex(211);
+    polygon(outline,2.75);
+    if(tiny){polygon(hex(176),1.6);polygon(hex(67),2);return}
+    for(const r of [206,200,197,189,164,159,90])polygon(hex(r),r===189?1.38:.84,'',.71);
+    rays(i=>{
+      const [a,b]=outline;
+      hatch(lerp([0,0],a,.976),lerp([0,0],b,.976),[-8,-1],86,i===0||i===1?1.5:.82);
+      nib(lerp(a,b,.03),lerp(a,b,.86),i<2?3.3:1.8);
+      line([[167,0],[141,45],[109,77]],.9,.8);
+      for(const x of [60,69,92,115,135,160,174]){
+        line([[x,0],[x*.79,x*.36]],.83,.52);
       }
-      path([b-3,W*.87,b+W,0,d,a*.7],.73);
-      ink(b,0,d,W*.21,W*.22);
+      polygon([[39,0],[130,-8],[170,-7],[188,0],[170,7],[130,8]],1.2);
+      nib([39,0],[188,0],2);
+      nib([154,1],[174,6],2.1);
+      hatch([133,-7],[167,-7],[-10,6],14,.85);
+      polygon([[43,0],[86,13],[63,26],[32,20]],.92,'',.8);
+      for(let j=0;j<14;j++)dot(126+jitter(34),37+jitter(14),random()*.69,.45);
     });
+    center(45);
   }
-  function dendrite(){
-    at(0,0,-77,1,1,()=>{
-      ray(()=>{
-        const stretch=1+noise(.013);
-        at(0,0,noise(.35),stretch,1,()=>{
-          sides(()=>{
-            for (let [x,L,W] of [[27,18,3.5],[46,28,4],[62,42,5],[76,23,3.6],[94,79,6.5],[113,48,3.8],[127,28,3.3],[144,57,5.5],[161,36,3.6],[178,23,3],[193,29,4.3],[211,13,2.5]]){
-              L*=1+noise(.055);
-              at(x,1,59+noise(1.7),1,1,()=>{
-                if(L>34){
-                  for(let k=0;k<Math.floor(L/16);k++){
-                    const xx=L*.31+k*12.7;
-                    if(xx>L-7)break;
-                    const len=(L-xx)*(.37+noise(.055));
-                    at(xx,1,60+noise(1.5),1,1,()=>spine(len,Math.min(2.6,1.2+len*.08),false));
-                  }
-                  if(L>48)at(L*.61,-1,-60,1,1,()=>spine(18,2.5,false));
-                }
-                spine(L,W,false);
-              })
-            }
-          });
-          at(20,0,0,1,1,()=>spine(214,9.3,true));
-          sides(()=>{
-            for(let [x,off] of [[34,20],[53,18],[80,16],[96,15],[128,20],[140,12],[168,14],[191,11],[204,9]]){
-              path([x,0,x+off*.57,off,x+off*.9,off*1.14,x+7,1],.89,1,'white');
-              ink(x,0,x+off*.65,off,2.15);
-              ink(x+4,0,x+off*.68,off*.97,1.1);
-            }
-            path([183,0,204,6,218,6,234,0,216,2,208,2,195,0],1.12,1,'white');
-            ink(192,0,229,0,1.79);
-            for(let k=0;k<20;k++)mark(25+rnd()*188,rnd()*8,.31+rnd()*.57,.87)
-          });
-        })
-      });core()
-    })
-  }
-  function plate(sector=false,small=false){
-    if(!sector){
-      hex(205,2.2);hex(201,.92);hex(195,1.2);hex(183,1.1);
-      ray(()=>{
-        for(let i=0;i<68;i++){
-          let x=rnd()*185;
-          ink(195-x*.5,x*.866,189-x*.5-rnd()*10,x*.866+noise(3),rnd()+.45,.72)
+  function sector(){
+    rays(()=>{
+      const edge=[[22,0],[53,-23],[73,-23],[84,-42],[109,-42],[121,-62],
+        [143,-62],[154,-81],[180,-81],[227,0]];
+      const shape=[...edge,...edge.slice(1,-1).reverse().map(([x,y])=>[x,-y])];
+      polygon(shape,2.5);
+      if(tiny){line([[39,0],[195,0]],1.9);return}
+      polygon(inner(shape,.937,[124,0]),.96,'');
+      mirror(s=>{
+        for(let [x,h] of [[217,74],[211,74],[206,73],[191,73],[164,61],[155,55],[136,41],[117,36],[98,20]]){
+          const u=x-h*.577;
+          line([[x,0],[u,h],[u-8,h]],x===191?1.46:.94,.91);
+          nib([u+4,h-7],[x,0],x===191?2.35:1.38,.76);
         }
-        for(let x of [170,164,161,150,139,133,115,101,95,87,83,76,65]){
-          path([x,1,x*.5,.866*x],.45+rnd()*.48,.68);
-          ink(x,-1,x*.8,x*.35,1.2,.82)
+        for(const [x,y] of [[54,22],[87,40],[121,60],[156,79]]){
+          line([[x-6,y-3],[x+13,y-4],[x+12,3]],.82,.84);
+          nib([x+6,y-4],[x-15,2],1.86);
         }
-        path([24,0,141,-15,180,-11,193,0,179,11,144,15],1.45,1,'white');
-        sides(()=>{
-          ink(20,0,183,0,1.6);
-          ink(74,2,146,15,1.68);
-          path([36,0,139,9,175,6,192,0],.78);
-          for(let k=0;k<17;k++)ink(145+k,14-k*.14,154+k,9-k*.12,1,.87)
-        })
+        hatch([222,1],[178,76],[-14,-1],40,s>0?1.28:.72);
+        hatch([155,76],[179,76],[-5,-7],12,.9);
+        polygon([[36,0],[135,11],[202,5],[223,0]],1.35);
+        nib([37,0],[190,5],2.63);
+        nib([175,2],[206,3],1.6);
       });
-    }else{
-      ray(()=>{
-        sides(()=>{
-          path([25,0,69,32,92,31,100,45,120,45,133,63,152,62,164,83,174,84,224,0],2,1,'white');
-          for(let i of [0,5,12,22,27,42,54,58,76,82,96,105,108,123]){
-            let l=Math.min(77,(210-i)*.38);
-            path([219-i,0,219-i-l*.575,l,204-i-l*.58,l-1],.8,.91);
-            ink(218-i,0,211-i,13,2.3)
-          }
-          for(let k=0;k<56;k++){
-            let t=rnd()*77;ink(221-t*.577,t,221-t*.577-rnd()*20,t+rnd()*10,.86,.83)
-          }
-          for(let x of [60,87,115,140]){
-            ink(x,0,x+35,48,1.65);
-            path([x,0,x+34,49,x+27,43,x+5,0],.84);
-          }
-          path([25,0,150,10,180,7,218,0],1.5);
-          ink(25,0,217,0,2.7)
-        });
-      })
-    }
-    if(!small)core()
+      line([[31,0],[224,0]],1.5);
+    });
+    center(43);
   }
-  function column(L,W,hollow){
-    const d=W*.55,points=[];
-    for(let i=0;i<6;i++)points.push([Math.cos((30+i*60)*rad)*d,Math.sin((30+i*60)*rad)*W]);
-    const end=(x,z)=>points.flatMap(([u,v])=>[x+u*z,v*z]);
-    path(end(-L,1),1.9,1,'white');
-    path([-L,-W,L,-W,L,W,-L,W,-L-d*.866,W*.5,-L-d*.866,-W*.5],1.9,1,'white');
-    for(let i of [1,2,3,4]){
-      let [u,v]=points[i];path([-L+u,v,L+u,v],1.85);
-      path([-L+u,v+2,L+u,v+2],.84);
-      for(let k=0;k<15;k++){
-        const t=rnd()*L*1.5;ink(-L+u+t,v+noise(5),u+t-L+rnd()*80,v+noise(3),rnd()*1.4+.55)
+  // Six primary arms, with secondary and tertiary branches along the hexagonal axes.
+  function sprig(length,width,level){
+    const w=width,l=length;
+    const tip=Math.min(1.15*w,l*.21);
+    polygon([[0,-w*.61],[l*.39,-w*.94],[l-tip,-w],[l,0],[l-tip,w],[l*.44,w*.9],[0,w*.6]],
+      level===0?2.2:level===1?1.7:.96);
+    if(tiny)return;
+    nib([0,0],[l-.8,0],Math.max(1.1,w*.44));
+    if(level===2)return;
+    if(w<4.25){line([[1,0],[l-tip,w*.73],[l,0]],.72);return}
+    line([[1,-w*.35],[l*.58,-w*.67],[l-tip,-w*.66],[l-.8,0],[l-tip,w*.64],[l*.44,w*.55]],.78);
+    hatch([l*.18,w*.76],[l-tip,w*.94],[-w*.72,-w*.87],Math.floor(l/4),.91);
+    for(let i=0;i<l/18;i++){
+      const x=l*.08+random()*l*.78;
+      nib([x,-w*.74],[x+9,-w*.51],1.1,.81);
+    }
+  }
+  function stellar(fern=false){
+    const sparse=[[36,19],[57,32],[81,56],[103,23],[126,64],[149,29],[174,44],[196,27],[213,13]];
+    const dense=[[27,14],[45,26],[62,41],[78,54],[94,64],[110,72],[126,66],[141,56],[156,53],[170,45],[183,38],[196,26],[208,19],[219,10]];
+    rays(()=>{
+      const stretch=1+jitter(.016);
+      at(0,0,jitter(.65),stretch,1,()=>{
+        mirror(()=>{
+          const pairs=tiny?[[57,27],[81,51],[126,62],[174,45],[203,19]]:fern?dense:sparse;
+          for(const [x,len] of pairs){
+            const l=len*(1+jitter(fern?.095:.05));
+            at(x,1,60+jitter(.85),1,1,()=>{
+              if(!tiny&&l>29){
+                const step=fern?9.4:14;
+                for(let p=l*.26;p<l-7;p+=step){
+                  const sideLen=Math.min(p*.88,(l-p)*.7,fern?11.8:18);
+                  at(p,2,60,1,1,()=>sprig(sideLen,fern?1.58:2.82,2));
+                  if(!fern&&p>l*.6)at(p,-1,-60,1,1,()=>sprig(sideLen*.68,2.2,2));
+                }
+              }
+              sprig(l,tiny?7:fern?3.28:Math.min(7,2.55+l*.067),1);
+            });
+          }
+        });
+        at(18,0,0,1,1,()=>sprig(216,fern?6.65:10.2,0));
+        if(!tiny)mirror(()=>{
+          for(const x of fern?[48,87,121,154,192]:[38,61,84,111,132,155,177,194]){
+            const w=fern?9:14;
+            line([[x,0],[x+w*.66,w],[x+w,w],[x+7,1]],1.13);
+            nib([x,0],[x+w*.66,w],2.76);
+          }
+          nib([189,0],[218,4],2.5);
+        });
+      });
+    });
+    center(fern?31:38);
+  }
+
+  // Look slightly down the axis of a prism. Three long facets face the viewer.
+  function prism(left,right,r,tilt,type='solid'){
+    const bullet=type==='bullet',hollow=type==='hollow',cap=type==='cap';
+    const x0=bullet?left+1.46*r:left,len=right-x0;
+    const face=x=>hex(r,30).map(([u,v])=>[x+tilt*u,v]);
+    const far=face(x0),near=face(right);
+    const w=bullet?1.85:2.35;
+    if(bullet){
+      for(let i=1;i<4;i++){
+        const a=far[i],b=far[i+1];
+        polygon([[left,0],a,b],1.95,i===1?'#e4e4e3':paper);
+        hatch(a,b,[-r*.94,-a[1]*.68],12);
       }
     }
-    for(let k=0;k<190;k++){
-      const x=-L+rnd()*2*L;
-      ink(x-d*.86,W*.49,x-d*.53,W*.84+rnd()*W*.15,.72+rnd()*.6,.92);
+    for(let i=1;i<4;i++){
+      const a=far[i],b=far[i+1],u=near[i],v=near[i+1];
+      const darker=i===1;
+      polygon([a,b,v,u],w,darker?'#efefec':paper);
+      if(tiny)continue;
+      const plane=(s,t)=>lerp(lerp(a,u,s),lerp(b,v,s),t);
+      const stroke=(s,t,S,T,w=1,op=1)=>nib(plane(s,t),plane(S,T),w,op);
+      line([plane(.025,.08),plane(.976,.08),plane(.976,.94),plane(.025,.94),plane(.025,.08)],1);
+      for(const s of [.045,.07,.91,.95])stroke(s,.08,s,.96,.93,.73);
+      for(let k=0;k<(darker?42:15);k++){
+        const t=.06+random()*.89,s=.008+random()*.68;
+        stroke(s,t,s+random()*.34,t+jitter(.033),.61+random()*.83,darker?.88:.51);
+      }
+      hatch(a,u,[darker?16:8,-r*(darker?.32:.14)],Math.floor(len/(darker?2.5:4)));
+      hatch(b,a,[Math.min(len*.29,51),-r*.09],Math.ceil(r*.41));
+      hatch(u,v,[-Math.min(len*.31,43),r*.058],Math.ceil(r*.39));
+      for(const t of [0,.066,.92])stroke(.02,t,.87,t,t===0?2.75:1.56);
+      if(!cap&&!bullet&&r>25){
+        for(const s of [.14,.21,.33,.69,.86]){
+          stroke(s,.18,s,.76,1.4,.78);stroke(s+.008,.18,s+.008,.54,.92,.6);
+        }
+      }
     }
-    for(let k=0;k<62;k++){
-      let t=rnd()*2*L;
-      ink(t-L-d*.8,W*.39,t-L-d*.87,W*.42-rnd()*W*.65,1.35,.65)
-    }
-    if(hollow)for(let s of [-1,1]){
-      path([s*L,-W*.82,s*L*.28,0,s*L,W*.82],1.29,.88);
-      for(let k=0;k<8;k++)ink(s*L,W*noise(.7),s*L*.28,0,1.22,.81)
-    }
-    path(end(L,1),2,1,'white');path(end(L,.89),.95);
+    // Hollow columns grow recesses in both basal faces.
     if(hollow){
-      path(end(L,.74),1.53,1,black);path(end(L,.61),.78,1,'white');
-      for(let i=0;i<23;i++)ink(L-d*.54,W*.34-i*W*.031,L+.1*W,W*.46-i*W*.03,1.45);
-    }else{
-      path(end(L,.67),.64);
-      for(let k=0;k<28;k++)ink(L-d*.85,W*.5-k*.034*W,L-d*rnd()*.7,W*.46-k*.036*W,.9)
+      for(const sign of [1,-1]){
+        const x=sign===1?left:right,end=x+(right-left)*sign*.435;
+        const ring=inner(face(x),.728,[x,0]);
+        const tip=inner(face(end),.15,[end,0]);
+        for(let i=1;i<4;i++){
+          polygon([ring[i],tip[i],tip[i+1],ring[i+1]],1.47,'#fafaf8',.89);
+          hatch(ring[i],ring[i+1],[sign*64,-ring[i][1]*.54],26,1.12);
+          for(let k=0;k<8;k++){
+            const t=random();
+            nib(lerp(ring[i],ring[i+1],t),lerp(tip[i],tip[i+1],t),.5+random()*1.34,.72);
+          }
+        }
+        polygon(tip,1.38,'#dddcd8');
+      }
+    }
+    polygon(near,w);
+    if(tiny)return;
+    const inset=k=>inner(near,k,[right,0]);
+    polygon(inset(.9),1.03,'');
+    polygon(inset(.81),1.16,'');
+    const inside=inset(hollow?.74:.75);
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6;
+      const a=near[i],b=near[j];
+      nib(a,b,i<3?2.6:1.63);
+      const d=lerp(a,b,.5);
+      hatch(a,b,[(right-d[0])*.24,-d[1]*.14],Math.ceil(r*.34));
+      nib(inside[i],[right,0],1.35,.67);
+    }
+    if(hollow){
+      polygon(inside,2.1,'#c4c4c1');
+      for(let i=0;i<6;i++){
+        const a=inside[i],b=inside[(i+1)%6],d=lerp(a,b,.5);
+        hatch(a,b,[(right-d[0])*.86,-d[1]*.89],26,i>=4?2.6:1.4);
+        nib(a,[right,0],2.3);
+      }
+      polygon(inset(.33),1.98,'#51514e');
+      polygon(inset(.21),1.3,black);
+    }else if(r>20){
+      for(let k of [.67,.53,.25,.15])polygon(inset(k),k===.25?1.34:.8,'',.85);
+      for(let i=0;i<20;i++)dot(right+jitter(r*tilt*.45),jitter(r*.54),random()*.88,.72);
     }
   }
-  if(kind==='dendrite')dendrite();
-  else if(kind==='plate'||kind==='sector')at(0,0,-12,1,1,()=>plate(kind==='sector'));
-  else if(kind==='column'||kind==='hollow')at(0,0,-34,1,1,()=>column(168,71,kind==='hollow'));
-  else if(kind==='needle'){
-    for(let [x,y,angle,l,w] of [[-44,-13,-65,188,8],[31,12,-34,186,10],[0,0,-51,220,13]])at(x,y,angle,1,1,()=>column(l,w,false));
-  }else if(kind==='poly'){
-    for(let [a,b] of [[-76,.45],[21,.57],[-26,.29]])at(0,0,a,1,b,()=>plate(false,true));
-  }else {
-    for(let [x,y,angle,l,w] of [[-61,24,-52,88,50],[58,-44,35,98,42],[64,55,-28,69,54]])at(x,y,angle,1,1,()=>column(l,w,false));
+  function capped(){
+    const plate=x=>at(x,0,0,.435,1,()=>{
+      const outline=hex(154,30);
+      polygon(outline,3.84);
+      if(!tiny){
+        for(const k of [.975,.94,.914,.85,.75,.38])polygon(inner(outline,k),1.6,'');
+        rays(()=>{
+          const [a,b]=hex(154,30);
+          nib(a,[0,0],3.8);
+          hatch(a,b,[-6,-18],55,1.88);
+          line([[47,27],[100,45],[133,77],[93,60],[47,27]],1.7);
+          nib([99,47],[131,76],4.2);
+        });
+      }
+      polygon(hex(47,30),2.6,tiny?paper:'#efefed');
+      if(!tiny)polygon(hex(35,30),2.1,'');
+    });
+    plate(-113);
+    prism(-113,113,47,.435,'cap');
+    plate(113);
   }
-  for(let i=0;i<350;i++){
-    let theta=rnd()*6.28,r=Math.sqrt(rnd())*241;
-    mark(Math.cos(theta)*r,Math.sin(theta)*r,(rnd()**4)*1.18+.15,rnd()*.74+.16);
+  function rosette(){
+    // The tapered ends join in the middle. The short, end-on bullet is closest.
+    for(const [angle,length,r,tilt] of [[-107,202,32,.33],[114,179,36,.39],[-166,207,33,.25],
+      [-38,196,38,.4],[158,153,30,.51],[61,209,34,.3],[9,200,36,.4],[-69,104,34,.81]]){
+      at(0,0,angle,1,1,()=>prism(0,length,r,tilt,'bullet'));
+    }
   }
-  c.globalAlpha=1
+  function crossed(){
+    // Four half plates meet along a common axis, seen obliquely.
+    const half=(length,dx,dy,depth)=>{
+      const path=[[-length,0],[-length*.5+dx,dy],[length*.5+dx,dy],[length,0]];
+      const rim=path.map(([x,y])=>[x+2,y+4]);
+      polygon(rim,1.93,'#ddddda');
+      polygon(path,2.5,depth?'#fcfcfb':paper);
+      if(tiny){line([[0,0],path[1]],1.5);line([[0,0],path[2]],1.5);return}
+      c.save();c.beginPath();for(const [x,y] of path)c.lineTo(x,y);c.closePath();c.clip();
+      for(let k of [.967,.938,.862,.837,.64,.34])line(inner(path,k),k===.862?1.38:.89,.92);
+      for(let i=0;i<3;i++){
+        const a=path[i],b=path[i+1],m=lerp(a,b,.5);
+        nib(a,b,3.1);
+        hatch(a,b,[-m[0]*.14,-m[1]*(depth?.26:.11)],60,1.22);
+        if(i===1&&depth)hatch(a,b,[-24,-m[1]*.48],50,1.05);
+      }
+      for(let i of [1,2]){
+        const [x,y]=path[i];
+        const tri=[[0,0],[x*.69-7,y*.69],[x*.966,y*.966],[x*.78+7,y*.78]];
+        polygon(tri,1.02,paper);
+        nib([0,0],[x,y],2.85);
+        nib([x*.32,y*.32],[x*.75+5,y*.75],1.56);
+        for(let j=0;j<17;j++)dot(x*.54+jitter(16),y*.54+jitter(16),random()*.9,.6);
+      }
+      hatch(path[0],path[3],[dx*.12,dy*.24],64,.8);c.restore();
+    };
+    half(108,125,-101,true);half(108,111,115,true);
+    half(108,-125,101,false);half(108,-111,-115,false);
+    line([[-108,0],[108,0]],2.8);
+    if(!tiny){line([[-106,-5],[96,-5]],1.36);line([[-106,4],[96,4]],1.23)}
+  }
+
+  function irregular(){
+    // Unequal, broken faces and offset growth steps around a single core.
+    const facet=(points,origin,shade,focus)=>{
+      polygon(points,2.34,shade);
+      if(tiny)return;
+      for(const k of [.94,.82,.78,.59])polygon(inner(points,k,origin),.93,'',.78);
+      points.forEach((a,i)=>{
+        const b=points[(i+1)%points.length],d=lerp(a,b,.5);
+        const strong=focus.includes(i),factor=strong?.42:.16;
+        hatch(a,b,[(origin[0]-d[0])*factor,(origin[1]-d[1])*factor],Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/2.57),strong?1.52:.92);
+        nib(a,b,strong?3.73:1.54);nib(a,origin,1.46,.81);
+        if(strong)nib(lerp(a,b,.062),origin,2.37);
+      });
+      for(let i=0;i<29;i++)dot(origin[0]+jitter(21),origin[1]+jitter(17),random()*1.06,.88);
+    };
+    facet([[-172,-38],[-142,-82],[-74,-89],[-32,-159],[45,-153],[74,-111],[32,-11],[-61,52]],[-47,-63],paper,[1,5]);
+    facet([[48,0],[106,-96],[183,-72],[177,-29],[199,3],[150,50],[78,69]],[137,-5],'#f3f3f0',[4,5]);
+    facet([[-154,-19],[-36,-48],[40,85],[4,152],[-71,162],[-116,110],[-168,107],[-192,42]],[-86,64],'#f6f6f3',[4,5,6]);
+    facet([[-114,-35],[-74,-102],[13,-110],[82,-64],[89,27],[29,65],[-47,62]],[-16,-27],paper,[1,5]);
+    facet([[-49,61],[20,2],[99,-4],[132,55],[77,137],[6,129]],[47,68],paper,[2,3,4]);
+    facet([[-73,4],[-41,-29],[10,-19],[29,31],[-9,57],[-57,61]],[-22,17],'#f5f5f2',[4]);
+  }
+  function rimed(){
+    stellar();
+    function bead(x,y,r){
+      const outline=Array.from({length:10},(_,i)=>polar(r*(1+jitter(.13)),i*36).map((t,j)=>t+(j?y:x)));
+      polygon(outline,1.55);
+      if(tiny)return;
+      nib(outline[1],outline[3],r*.42);
+      nib(outline[0],outline[2],r*.26);
+      for(let i=0;i<5;i++)dot(x+jitter(r*.61),y+.19*r+jitter(.41*r),.38+random()*.94,.91);
+    }
+    rays(()=>{
+      for(let i=0;i<(tiny?12:42);i++){
+        const x=23+random()*190;
+        bead(x,jitter(13),tiny?14:3+random()*7.72);
+      }
+      if(!tiny)mirror(()=>{
+        for(const [x,len] of [[57,32],[81,56],[126,64],[174,44]]){
+          at(x,0,60,1,1,()=>{
+            for(let k=0;k<len*.21;k++)bead(random()*len,jitter(12),2.8+random()*6.35);
+          });
+        }
+      });
+    });
+    if(!tiny)for(let i=0;i<24;i++)bead(jitter(24),jitter(24),3+random()*8.43);
+  }
+  switch(kind){
+    case 'plate':at(0,0,-11,1,1,basal);break;
+    case 'sector':at(0,0,-10,1,1,sector);break;
+    case 'column':at(0,0,-32,1,1,()=>prism(-191,191,73,.50));break;
+    case 'short':at(0,0,-32,1,1,()=>prism(-118,118,114,.59));break;
+    case 'needle':at(0,0,-42,1,1,()=>prism(-224,224,tiny?19:12,.42));break;
+    case 'hollow':at(0,0,-32,1,1,()=>prism(-174,174,82,.55,'hollow'));break;
+    case 'poly':at(0,0,-64,1.02,1.02,crossed);break;
+    case 'rosette':rosette();break;
+    case 'irregular':at(0,0,-17,1,1,irregular);break;
+    case 'capped':at(0,0,-31,1,1,capped);break;
+    case 'rimed':at(0,0,-10,.933,.933,rimed);break;
+    case 'fern':at(0,0,-9,1,1,()=>stellar(true));break;
+    default:at(0,0,-9,1,1,()=>stellar());
+  }
 }
