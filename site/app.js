@@ -200,10 +200,21 @@ function thumbnail(key,width){
   canvas.setAttribute('aria-hidden','true');
   return canvas;
 }
-function chooseReal(a){
+function chooseReal(a,anchor=$('hourly')){
   if(!a)return;
+  // Keep the controls in place when the result above them changes height.
+  const mobile=matchMedia('(max-width:760px), (pointer:coarse)').matches;
+  const top=mobile?anchor.getBoundingClientRect().top:0;
   if(demo){demo=false;note(cacheMsg)}
   choose(a);
+  if(mobile){
+    let shift=anchor.getBoundingClientRect().top-top;
+    if(anchor===$('week')){
+      const time=$('hourTrack').querySelector('[aria-pressed=true] time');
+      if(time)shift=Math.min(shift,time.getBoundingClientRect().top-8);
+    }
+    if(Math.abs(shift)>=1)window.scrollBy(0,shift);
+  }
 }
 function stepHour(delta,focus=false){
   if(!selected||demo)return;
@@ -297,7 +308,7 @@ function displayWeek(){
     const w=weather(r.snowy?r:significant||r);
     const temps=all.map(a=>a.ground).filter(finite);
     const lo=short(Math.min(...temps)),hi=short(Math.max(...temps));
-    const b=btn('',()=>chooseReal(d===today&&!pool.some(a=>a.snowy)?pool[0]:r),'day');
+    const b=btn('',()=>chooseReal(d===today&&!pool.some(a=>a.snowy)?pool[0]:r,$('week')),'day');
     b.dataset.date=d;
     const source=surfaceSummary(all);
     b.setAttribute('aria-label',dayString(d)+' '+weatherNames[w]+', 최저 '+lo+' 최고 '+hi+' · '+source+' 시간별 자료 요약');
