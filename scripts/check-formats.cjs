@@ -39,6 +39,26 @@ function structure(line){
   return prefix+fields.length+(csv?'csv ':'txt ')+fields.slice(0,16).map(f=>f.trim().split(/[^A-Za-z0-9가-힣%_.+-]+/).map(category).join('/').slice(0,32)).join(' ');
 }
 const key=process.env.KMA_AUTH_KEY?.trim();
+// Count checks for the forecast-lead CSV without printing any individual
+// value, service message, response body, or request/credential.
+function pressureChecks(lines,p){
+  const stats={grid:0,rows:0,cycle:0,lead:0,valid:0,level:0,index:0,point:0,value:0};
+  for(const s of lines){
+    const row=s.replace(/^#+\s*/,'').split(',').map(x=>x.trim().replace(/^"([^"]*)"$/,'$1'));
+    if(row.join(',')==='TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE'){stats.grid++;continue}
+    if(row.length!==9||!/^\d/.test(row[0]))continue;
+    const [fc,hf,tm,l,x,y,lon,lat,v]=row;
+    stats.rows++;
+    if(fc===p.tmfc||fc===p.tmfc+'00')stats.cycle++;
+    if(/^\+?\d{1,3}$/.test(hf)&&+hf>=p.hf1&&+hf<=p.hf2&&+hf%3===0)stats.lead++;
+    if(Number.isInteger(+hf)&&+hf>=0&&+hf<1000&&tm.slice(0,10)===stamp(base+H*hf))stats.valid++;
+    if(+l>=400&&+l<=1000)stats.level++;
+    if(/^\d+$/.test(x)&&/^\d+$/.test(y))stats.index++;
+    if(Math.abs(+lon-p.lon)<.35&&Math.abs(+lat-p.lat)<.35)stats.point++;
+    if(v&&Number.isFinite(+v)&&(p.vars==='T'?+v>180&&+v<340:+v>=0&&+v<=160))stats.value++;
+  }
+  return stats;
+}
 async function check(label,params){
   if(!key)throw Error('Key required');
   const path=label.startsWith('sonde')?'typ01/url/upp_temp.php':'typ06/url/nwp_nc_tser_down.php';
@@ -61,6 +81,10 @@ async function check(label,params){
     const features=[...new Set(lines.slice(0,50).map(structure))];
     const data=lines.find(x=>/^[+-]?\d/.test(x));
     console.log('KMA Format',label,res.status,Date.now()-start,'ms',buffer.byteLength,'bytes',lines.length,'lines',data?structure(data):'no data');
+    if(params.dataType==='CSV'&&!params.lvl_lst){
+      console.log('KMA Format',label,'checks',JSON.stringify(pressureChecks(lines,params)));
+      return raw;
+    }
     for(const f of features.slice(0,12))console.log('KMA Format',label,f);
   }catch(e){
     const code=e.cause?.code;
@@ -70,6 +94,12 @@ async function check(label,params){
 async function run(){
   const p={group:'KIMG',vars:'T',tmfc:stamp(base),data:'P',lon:126.98,lat:37.57,hf1:0,hf2:6,hf_int:3,dataType:'CSV',help:1};
   const s={tm:stamp(cycle)+'00',stn:0,pa:0,help:0,disp:0};
+  // Match the operational KIM time-series request (nonzero lead, both
+  // variables, same location) and run the ordinary parser end to end.
+  const hours=Object.fromEntries([60,63].map(h=>[new Date(base+(h+9)*H).toISOString().slice(0,13)+':00',{pty:3}]));
+  const kimProfile=require('./kma-upper.cjs');
+  const profile=await kimProfile(p.lat,p.lon,(_,q)=>check(q.vars==='T'?'tempLead':'humLead',q),now,hours);
+  console.log('KMA Format tempLead matched',Object.keys(profile).length,'hours');
   for(const [label,args] of [
     ['sonde',s],['sondePrev',{...s,tm:stamp(cycle-12*H)+'00',pa:850}],
     ['temp',p],['hum',{...p,vars:'rh_liq',help:0}],
