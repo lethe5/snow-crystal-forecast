@@ -41,6 +41,10 @@ async function test() {
   const csv = 'TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE\n';
   const point = '2026122818,3,2026122821,850,442,625,127.032,37.52,';
   const kelvin = csv + point + '258.15', water = csv + point + '99.90';
+  assert.deepEqual(await get(kelvin.toLowerCase(),water.replace('VALUE','Value')),
+    {'2026-12-29T06:00':[{p:850,t:-15,rhw:99.9}]});
+  assert.deepEqual(await get(kelvin,water.replace('LON,LAT','LAT,LON')), {});
+  assert.deepEqual(await get(kelvin,water.replace('VALUE','RH')), {});
   assert.deepEqual(await get(kelvin,water),{'2026-12-29T06:00':[{p:850,t:-15,rhw:99.9}]});
   assert.deepEqual(await get(kelvin,water.replace('127.032','126.3')), {});
   // Two nearby grid cells are not interchangeable, even inside the search radius.
@@ -132,5 +136,12 @@ async function testExtraFields(csv) {
   },async(id,q)=>{remaining--;return query(id,q)},now);
   assert.equal(remaining,0);
   assert.deepEqual(limited.upper[first],levels.map(p=>layer(p)));
+
+  const batches = [127,128,130,131,132].map(place);
+  order.length=0;
+  await collectProfiles(batches,pool,query,now);
+  assert.deepEqual(order.slice(0,10),Array(5).fill(['T','rh_liq']).flat());
+  assert.deepEqual(order.slice(10),['tqc','tqi','tqs','w'].flatMap(v=>Array(4).fill(v))
+    .concat(['tqc','tqi','tqs','w']));
 }
 test();

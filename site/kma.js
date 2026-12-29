@@ -89,6 +89,14 @@ function sourceDetails(a){
   const intro=document.createElement('p');
   intro.textContent='기상청 '+a.kma+' 자료 · '+a.point+' 대표 지점'+(a.km>=.5?' (약 '+Math.round(a.km)+' km 거리)':'')+' · '+stamp(a.kmaTime).slice(5).replace('T',' ')+' 수집. '+(a.kim?'상층은 KIM 전구모델의 기온과 물 기준 상대습도입니다. 지면 기압과 고도는 ECMWF 자료이며 중간 고도는 기압의 로그값으로 보간합니다.':a.best?'상층은 ECMWF 자료입니다.':'이 시각의 상층 자료가 없습니다.');
   $('profile').prepend(intro);
+  if(a.kim){
+    const fields=[['tqc','구름물'],['tqi','구름얼음'],['tqs','눈 함량'],['w','연직풍']];
+    const available=fields.filter(([key])=>a.profile.some(l=>finite(l[key]))).map(([,label])=>label);
+    const coverage=document.createElement('p');coverage.className='small';
+    coverage.textContent='지형 위 KIM 자료 '+a.profile.length+'개 층을 확인했습니다. '+
+      (available.length?'추가 자료 · '+available.join(' · '):'이 시각은 구름물·얼음·눈 함량과 연직풍 자료가 없습니다.');
+    intro.after(coverage);
+  }
   const s=a.sonde;
   if(!s||!Array.isArray(s.layers)||!s.layers.length)return;
   const note=document.createElement('details'),title=document.createElement('summary');

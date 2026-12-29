@@ -45,7 +45,7 @@ function pressureChecks(lines,p){
   const stats={grid:0,rows:0,cycle:0,lead:0,valid:0,level:0,index:0,point:0,value:0};
   for(const s of lines){
     const row=s.replace(/^#+\s*/,'').split(',').map(x=>x.trim().replace(/^"([^"]*)"$/,'$1'));
-    if(row.join(',')==='TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE'){stats.grid++;continue}
+    if(row.join(',').toUpperCase()==='TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE'){stats.grid++;continue}
     if(row.length!==9||!/^\d/.test(row[0]))continue;
     const [fc,hf,tm,l,x,y,lon,lat,v]=row;
     stats.rows++;

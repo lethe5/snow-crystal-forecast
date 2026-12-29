@@ -59,7 +59,9 @@ function parseProfile(raw, variable, base, request) {
       const levels = names.map(c => /^(\d{3,4})(?:HPA)?$/.exec(c)?.[1]).map(Number);
       // The API's pressure-level CSV does not repeat the requested variable.
       // Trust VALUE only for this exact schema and the matching fixed request.
-      const gridCSV = cells.join(',') === 'TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE' &&
+      // KIM varies the case of CSV labels. The requested variable itself
+      // must still match exactly (in particular T and rh_liq).
+      const gridCSV = cells.join(',').toUpperCase() === 'TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE' &&
         request.vars === variable && request.group === 'KIMG' && request.data === 'P';
       header = { lead, valid, level, value, label, levels, direct, gridCSV, base: index('TMFC', 'BASE_TIME'),
         lon: index('LON', 'LONGITUDE'), lat: index('LAT', 'LATITUDE'), ix: index('IX'), iy: index('IY'),
@@ -174,8 +176,12 @@ async function collectProfiles(snowy, pool, query, now) {
     }
   });
   const ready = jobs.filter(job => job.enrich);
-  for (const variable of EXTRA) {
-    await pool(ready, 2, job => job.enrich(variable));
+  // With widespread snowfall, spending all remaining calls on just the
+  // first field leaves no paired cloud-ice/snow values anywhere. Complete
+  // the four optional passes in small batches, in existing regional order.
+  for (let i=0; i<ready.length; i+=4) {
+    const batch=ready.slice(i,i+4);
+    for (const variable of EXTRA) await pool(batch, 2, job => job.enrich(variable));
   }
   return ready.length;
 }
