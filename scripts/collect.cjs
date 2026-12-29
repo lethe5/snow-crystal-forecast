@@ -3,9 +3,28 @@ const fs=require('node:fs'), path=require('node:path');
 const {kmaSurface}=require('./kma-surface.js');
 const kimProfile=require('./kma-upper.cjs');
 const sonde=require('./kma-sonde.cjs');
-const places=require('./points.json');
-const site=path.resolve(__dirname,'../site');
-const out=path.join(site,'data');
+const part=Number(process.env.REGION_PART);
+if(![0,1,2,3].includes(part))throw Error('Missing region partition');
+const places=require('./points.json').filter((_,i)=>i%4===part);
+const out=path.resolve(__dirname,'../incoming');
+const limit=360;
+const https=require('node:https');
+const agent=new https.Agent({keepAlive:true,maxSockets:4,maxFreeSockets:4});
+// The connection and the body share one deadline. Do not follow redirects.
+function request(target,ms){
+  return new Promise((resolve,reject)=>{
+    const req=https.get(target,{agent,signal:AbortSignal.timeout(ms)},res=>{
+      const status=res.statusCode;
+      if(status!==200){res.resume();resolve({status,raw:''});return}
+      let body='';
+      res.setEncoding('utf8');
+      res.on('data',chunk=>{body+=chunk;if(body.length>5000000)res.destroy(Error('size'))});
+      res.on('error',reject);
+      res.on('end',()=>resolve({status,raw:body}));
+    });
+    req.on('error',reject);
+  });
+}
 const endpoint={
   getVilageFcst:'typ02/openApi/VilageFcstInfoService_2.0/getVilageFcst',
   getUltraSrtFcst:'typ02/openApi/VilageFcstInfoService_2.0/getUltraSrtFcst',
@@ -18,7 +37,8 @@ async function collect(){
   const key=process.env.KMA_AUTH_KEY?.trim();
   if(!key){console.log('KMA_AUTH_KEY 미등록 · ECMWF 공개 예보를 사용합니다.');return}
   const start=Date.now(),blocked=new Set(),counts={},statuses={},errors={},failures={};
-  const beforeDeadline=()=>Date.now()-start<15*60000;
+  const beforeDeadline=()=>Date.now()-start<10*60000;
+  const issues={};
   let last=0,sent=0,stopped=false;
   const save=(file,value)=>{
     const json=JSON.stringify(value);
@@ -31,18 +51,20 @@ async function collect(){
     target.search=new URLSearchParams({...params,authKey:key});
     const upper=name==='kim'||name==='sonde';
     for(let attempt=0;attempt<2;attempt++){
-      if(blocked.has(name)||sent>=1450||stopped||!beforeDeadline())throw Error('Unavailable');
-      sent++;last=Math.max(Date.now(),last+225);await sleep(last-Date.now());
+      if(blocked.has(name)||sent>=limit||stopped||!beforeDeadline())throw Error('Unavailable');
+      sent++;last=Math.max(Date.now(),last+950);await sleep(last-Date.now());
       if(stopped||blocked.has(name))throw Error('Stopped');
       let raw;
       try{
-        const response=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(upper?60000:18000)});
+        const response=await request(target,upper?45000:21000);
         statuses[response.status]=(statuses[response.status]||0)+1;
         if([401,429].includes(response.status))stopped=true;
         if([403,404].includes(response.status))blocked.add(name);
-        if(!response.ok)throw Error('Service');
-        raw=await response.text();
-      }catch{
+        if(response.status!==200)throw Error('Service');
+        raw=response.raw;
+      }catch(e){
+        const kind=['ABORT_ERR','ECONNRESET','ENOTFOUND','ETIMEDOUT','EAI_AGAIN'].includes(e.code)?e.code:'other';
+        issues[kind]=(issues[kind]||0)+1;
         errors[name]=(errors[name]||0)+1;
         failures[name]=(failures[name]||0)+1;
         // An unavailable upper-air service must not stop the other feeds.
@@ -63,35 +85,36 @@ async function collect(){
   fs.mkdirSync(out,{recursive:true});
   const results=[],snowy=[];
   let withUpper=0,noData=0;
-  const soundings=sonde(query,start).catch(()=>[]);
+  const soundings=part===0||part===2?sonde(query,start).catch(()=>[]):[];
   async function pool(tasks,workers,handle){
     let idx=0;
     async function each(){
-      while(idx<tasks.length&&!stopped&&sent<1450&&beforeDeadline())await handle(tasks[idx++]);
+      while(idx<tasks.length&&!stopped&&sent<limit&&beforeDeadline())await handle(tasks[idx++]);
     }
     await Promise.all(Array.from({length:workers},each));
   }
   // Give every region a surface forecast before spending the remaining
   // request budget on atmospheric profiles.
-  await pool(places,3,async ([lat,lon])=>{
+  await pool(places,2,async ([lat,lon])=>{
     const {hours}=await kmaSurface(lat,lon,query,start);
     const values=Object.values(hours);
-    if(!values.length){if(!results.length&&++noData>9)stopped=true;return}
+    if(!values.length){if(!results.length&&++noData>5)stopped=true;return}
     const data={time:start,lat,lon,hours,upper:{}};
     results.push(data);
     if(values.some(x=>[2,3,6,7].includes(x.pty)))snowy.push(data);
     for(const entry of values)counts[entry.source]=(counts[entry.source]||0)+1;
     if(results.length%50===0)console.log('KMA checks surface',results.length,'calls',sent);
   });
-  await pool(snowy,3,async data=>{
+  snowy.sort((a,b)=>places.findIndex(p=>p[0]===a.lat&&p[1]===a.lon)-places.findIndex(p=>p[0]===b.lat&&p[1]===b.lon));
+  await pool(snowy,2,async data=>{
     data.upper=await kimProfile(data.lat,data.lon,query,start,data.hours).catch(()=>({}));
     if(Object.keys(data.upper).length)withUpper++;
   });
   const radios=await soundings,processed=results.length;
-  for(const data of results)save(path.join(out,data.lat.toFixed(2)+'_'+data.lon.toFixed(2)+'.json'),data);
+  agent.destroy();
+  console.log('KMA checks transport',JSON.stringify(issues));
   console.log('KMA checks snow',snowy.length,'calls',sent,'errors',JSON.stringify(errors));
   console.log('KMA',processed,'/',places.length,'지점 · KIM',withUpper,'지점 · 고층관측',radios.length,'지점 · HTTP',statuses,counts);
-  if(!processed){console.warn('::warning::기상청 예보를 가져오지 못했습니다. 이전 배포를 유지합니다.');process.exitCode=1;return}
-  save(path.join(site,'latest.json'),{enabled:true,time:start,radios});
+  save(path.join(out,'part-'+part+'.json'),{time:start,radios,results});
 }
 if(require.main===module)collect().catch(()=>{console.error('기상청 자료 생성 실패. 민감한 응답은 기록하지 않습니다.');process.exitCode=1});

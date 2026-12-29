@@ -18,9 +18,13 @@ async function localData(city,points){
     const near=points.reduce((a,b)=>distanceTo(city,b)<distanceTo(city,a)?b:a);
     const km=distanceTo(city,near);
     if(km>8)return null;
-    const data=await get('data/'+near[1].toFixed(2)+'_'+near[2].toFixed(2)+'.json?v='+head.time);
-    if(!data.hours||data.lat!==near[1]||data.lon!==near[2]||data.time!==head.time)return null;
-    const stations=(head.radios||[]).map(s=>({...s,km:distanceTo(city,[s.station,s.lat,s.lon])})).sort((a,b)=>a.km-b.km);
+    const key=near[1].toFixed(2)+'_'+near[2].toFixed(2);
+    const collected=head.locations?head.locations[key]:head.time;
+    if(!finite(collected)||Date.now()-collected>4*3600000||collected>Date.now()+300000)return null;
+    const data=await get('data/'+key+'.json?v='+head.time);
+    if(!data.hours||data.lat!==near[1]||data.lon!==near[2]||data.time!==collected)return null;
+    const radios=Date.now()-(head.sondeTime??head.time)<=4*3600000?head.radios:[];
+    const stations=(radios||[]).map(s=>({...s,km:distanceTo(city,[s.station,s.lat,s.lon])})).sort((a,b)=>a.km-b.km);
     return {...data,km,point:near[0],sonde:stations[0]?.km<150?stations[0]:null};
   }catch{return null}
   finally{clearTimeout(timer)}
