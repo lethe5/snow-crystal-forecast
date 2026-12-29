@@ -19,11 +19,14 @@ async function previous(file,v){
 }
 async function publish(){
   const results=new Map();
+  const usage={requests:0,responseBytes:0};
   let radios=[],sondeTime=0;
   for(let i=0;i<4;i++){
     const file=path.join(incoming,'part-'+i+'.json');
     if(!fs.existsSync(file))continue;
     const part=JSON.parse(fs.readFileSync(file,'utf8'));
+    usage.requests+=part.requests;
+    usage.responseBytes+=part.bytes;
     if(!recent(part.time))continue;
     if(part.radios.length>radios.length){radios=part.radios;sondeTime=part.time}
     for(const data of part.results){
@@ -32,6 +35,10 @@ async function publish(){
     }
   }
   const fresh=results.size;
+  if(process.env.GITHUB_STEP_SUMMARY){
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      '이번 기상청 수집에서 총 '+usage.requests+'회 요청했고 응답 본문 '+(usage.responseBytes/1e6).toFixed(2)+' MB를 받았습니다. 재시도와 일부만 받은 응답을 포함합니다. API허브 공식 사용량과 차이가 있을 수 있습니다.\n');
+  }
   if(!fresh)throw Error('No new forecasts');
   // Carry a missing region only until its ORIGINAL collection expires.
   // Keep this independent of the authentication step and never extend the age.
@@ -64,7 +71,7 @@ async function publish(){
     if(Object.keys(data.upper||{}).length)kim++;
     fs.writeFileSync(path.join(site,'data',key+'.json'),JSON.stringify(data));
   }
-  fs.writeFileSync(path.join(site,'latest.json'),JSON.stringify({enabled:true,time:now,locations,radios,sondeTime}));
+  fs.writeFileSync(path.join(site,'latest.json'),JSON.stringify({enabled:true,time:now,locations,radios,sondeTime,usage}));
   console.log('KMA checks published',results.size,'fresh',fresh,'previous',results.size-fresh,'KIM',kim,'stations',radios.length);
 }
 publish().catch(()=>{console.error('::error::기상청 자료 생성 실패. 이전 배포를 유지합니다.');process.exitCode=1});

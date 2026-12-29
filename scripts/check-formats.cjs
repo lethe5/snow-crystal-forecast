@@ -47,7 +47,14 @@ async function check(label,params){
   const start=Date.now();
   try{
     const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(35000)});
-    const buffer=await res.arrayBuffer();
+    const parts=[];
+    let size=0;
+    for await (const chunk of res.body){
+      size+=chunk.length;
+      if(size>1000000)throw Error('size');
+      parts.push(chunk);
+    }
+    const buffer=Buffer.concat(parts);
     const raw=new TextDecoder().decode(buffer);
     if(raw.includes(key)||raw.includes(encodeURIComponent(key))||/authkey=|https?:\/\//i.test(raw))return console.log('KMA Format',label,'withheld');
     const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);

@@ -8,19 +8,27 @@ if(![0,1,2,3].includes(part))throw Error('Missing region partition');
 const places=require('./points.json').filter((_,i)=>i%4===part);
 const out=path.resolve(__dirname,'../incoming');
 const limit=360;
+const byteLimit=75000000;
+let bytes=0,requests=0;
 const https=require('node:https');
 const agent=new https.Agent({keepAlive:true,maxSockets:4,maxFreeSockets:4});
 // The connection and the body share one deadline. Do not follow redirects.
 function request(target,ms){
+  // Keep space for the four in-flight responses and their final chunks.
+  if(bytes>byteLimit-6000000)throw Error('Daily allowance');
+  requests++;
   return new Promise((resolve,reject)=>{
     const req=https.get(target,{agent,signal:AbortSignal.timeout(ms)},res=>{
       const status=res.statusCode;
-      if(status!==200){res.resume();resolve({status,raw:''});return}
-      let body='';
-      res.setEncoding('utf8');
-      res.on('data',chunk=>{body+=chunk;if(body.length>5000000)res.destroy(Error('size'))});
+      const pieces=[];
+      let size=0;
+      res.on('data',chunk=>{
+        size+=chunk.length;bytes+=chunk.length;
+        if(size>1000000||bytes>=byteLimit){res.destroy(Error('size'));return}
+        if(status===200)pieces.push(chunk);
+      });
       res.on('error',reject);
-      res.on('end',()=>resolve({status,raw:body}));
+      res.on('end',()=>resolve({status,raw:Buffer.concat(pieces).toString('utf8')}));
     });
     req.on('error',reject);
   });
@@ -37,7 +45,7 @@ async function collect(){
   const key=process.env.KMA_AUTH_KEY?.trim();
   if(!key){console.log('KMA_AUTH_KEY 미등록 · ECMWF 공개 예보를 사용합니다.');return}
   const start=Date.now(),blocked=new Set(),counts={},statuses={},errors={},failures={};
-  const beforeDeadline=()=>Date.now()-start<10*60000;
+  const beforeDeadline=()=>Date.now()-start<10*60000&&bytes<=byteLimit-6000000;
   const issues={};
   let last=0,sent=0,stopped=false;
   const save=(file,value)=>{
@@ -115,6 +123,7 @@ async function collect(){
   console.log('KMA checks transport',JSON.stringify(issues));
   console.log('KMA checks snow',snowy.length,'calls',sent,'errors',JSON.stringify(errors));
   console.log('KMA',processed,'/',places.length,'지점 · KIM',withUpper,'지점 · 고층관측',radios.length,'지점 · HTTP',statuses,counts);
-  save(path.join(out,'part-'+part+'.json'),{time:start,radios,results});
+  console.log('KMA checks requests',requests,'received bytes',bytes);
+  save(path.join(out,'part-'+part+'.json'),{time:start,radios,results,requests,bytes});
 }
 if(require.main===module)collect().catch(()=>{console.error('기상청 자료 생성 실패. 민감한 응답은 기록하지 않습니다.');process.exitCode=1});

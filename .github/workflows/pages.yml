@@ -2,7 +2,7 @@ name: Snow forecast
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'scripts/kma-*.js', 'scripts/kma-*.cjs', 'scripts/collect.cjs', 'scripts/assemble.cjs', 'scripts/points.json']
+    paths: ['site/**']
   workflow_dispatch:
     inputs:
       check_only:
@@ -21,6 +21,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      allowed: ${{ steps.budget.outputs.allowed }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,14 +40,20 @@ jobs:
           node scripts/kma-upper-test.cjs
           node scripts/kma-sonde-test.cjs
           node scripts/test.cjs
+      - name: Check recent collection usage
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIAGNOSTIC: ${{ inputs.check_only }}
+        run: node scripts/budget.cjs
       - name: Check KMA response formats
-        if: inputs.check_only
+        if: inputs.check_only && steps.budget.outputs.allowed == 'true'
         env:
           KMA_AUTH_KEY: ${{ secrets.KMA_AUTH_KEY }}
         run: node scripts/check-formats.cjs
   collect:
     needs: check
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && needs.check.outputs.allowed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     strategy:
