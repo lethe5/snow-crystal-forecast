@@ -24,7 +24,7 @@ GitHub Pages가 `site/`를 정적 파일로 제공한다. 기상청 수집은 Gi
 | 화면 구조, CSS, 글꼴, 설명 문구 | `site/index.html` · CSS와 글꼴이 내장되어 있어 큰 글꼴 데이터는 편집 범위에서 제외한다. |
 | 지역 검색, 시간 선택, 주간 예보, 하단 출처 | `site/app.js`의 `choosePlace`, `pickHour`, `displayWeek`, `choose`, `requestData` |
 | 결정 그림과 도감 | `site/ink.js`의 `inkPlate`, `site/model.js`의 `kinds`, `site/app.js`의 `showAtlas` |
-| 기온·습도 처리, 과포화도, 결정 분류 | `site/model.js`의 `sourceUrl`, `analyse`, `iceExcess`, `habit` |
+| 기온·습도 처리, 과포화도, 결정 분류 | `site/model.js`의 `sourceUrl`, `analyse`, `iceExcess`, `growthLayer`, `habit`, `forecastProfile`, `forms` |
 | 기상청 자료 선택과 결합 | `site/kma.js`의 `localData`, `blendKma`, `kmaOnly`, `sourceDetails` |
 | 전국 수집과 지역 좌표 | `scripts/collect.cjs`, `scripts/points.json` |
 | 지상 실황·예보, KIM 상층, 레윈존데 해석 | `scripts/kma-surface.js`, `scripts/kma-upper.cjs`, `scripts/kma-sonde.cjs` |
@@ -33,6 +33,7 @@ GitHub Pages가 `site/`를 정적 파일로 제공한다. 기상청 수집은 Gi
 
 - 브라우저 스크립트는 전역 변수를 공유한다. `ink.js` → `model.js` → `kma.js` → `app.js` 순서를 유지한다. Pages가 하위 경로에서 열리므로 사이트 내부 링크와 파일 요청은 상대 경로를 사용한다.
 - 지역을 추가하면 `site/app.js`의 `cities`·`districts`와 `scripts/points.json`을 함께 확인한다. 도시 순서가 바뀌면 브라우저의 저장 지역과 캐시 인덱스도 바뀐다.
+- [Hueholt 등(2022)의 성장 도표](https://doi.org/10.1175/BAMS-D-21-0271.1)와 [공개 경계 자료](https://osf.io/g9vzj/)를 적용한다. `growthLayer`에서 두 자료의 습도 기준을 구분하고, `habit`에는 반올림 전 얼음 기준 과포화도(%)를 전달한다. 대표 층은 `forecastProfile`이 수증기 밀도 초과량(g/m³)으로 고른다. `shape`는 성장 구역이며 그림은 `forms[shape].art`로 찾는다. 여러 형태가 가능한 구역과 전이 구간은 특정 모양으로 단정하지 않는다.
 
 ## 기상 자료와 표시 원칙
 

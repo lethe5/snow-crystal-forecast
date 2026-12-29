@@ -52,21 +52,19 @@ function blendKma(row,data){
   // Compare pressure levels that are above local terrain. Heights and surface pressure come from IFS.
   const profile=data.upper?.[a.time];
   if(a.snowy&&Array.isArray(profile)&&finite(row.pressure)){
-    const layers=[];
-    for(const {p,t,rhw} of profile){
-      const z=row.heights?.[p];
-      if(![p,t,rhw,z,row.elevation].every(finite)||!LEVELS.includes(p)||p>=row.pressure||
-          z<=row.elevation||t< -40||t>=0||rhw<0||rhw>160)continue;
-      layers.push({p,t,z,rh:rhw,si:rhw*saturationRatio(t)-100});
+    const levels=new Map();
+    for(const entry of profile){
+      const {p,t,rhw}=entry||{};
+      const layer=growthLayer(p,t,row.heights?.[p],rhw,row.pressure,row.elevation,true);
+      if(layer)levels.set(p,layer);
     }
-    if(layers.length>=2){
-      a.layers=layers;
-      a.best=layers.reduce((b,l)=>l.si>b.si?l:b);
+    if(levels.size>=2){
+      a.layers=[...levels.values()].sort((l,r)=>r.p-l.p);
       a.kim=true;
     }
   }
-  a.shape=a.snowy&&a.best?habit(a.best.t,round1(a.best.si)):null;
-  return a;
+  // Surface observations can change the snow flag even with the original IFS profile.
+  return {...a,...forecastProfile(a.layers,a.snowy)};
 }
 function kmaOnly(data){
   if(!data?.hours)return [];

@@ -127,10 +127,22 @@ function showMethod(){
   openPanel('예측 원리');inside.append($('how').content.cloneNode(true));
   if(selected?.layers.length){
     const b=selected.best;
-    $('profile').innerHTML='<table><thead><tr><th>기압</th><th>해발고도</th><th>기온</th><th>상대습도</th><th>과포화도</th></tr></thead><tbody>'+selected.layers.map(l=>'<tr class="'+(l===b?'best':'')+'"><td>'+l.p+'</td><td>'+Math.round(l.z)+' m</td><td>'+degree(l.t)+'°</td><td>'+l.rh+'%</td><td>'+degree(l.si)+'%</td></tr>').join('')+'</tbody></table><div class="small">'+(demo?'서울 예보 예시 · ':'')+stampText(selected.time)+' · 기압 단위 hPa · 강조한 행은 대표 층</div>';
+    const growth=selected.snowy;
+    const rows=selected.layers.map(l=>'<tr class="'+(l===b?'best':'')+'">'+
+      '<td>'+l.p+'<small>'+Math.round(l.z)+' m</small></td><td>'+degree(l.t)+'°</td>'+
+      '<td>'+degree(l.rhw)+'%</td><td>'+excessText(l.si)+'</td>'+
+      (growth?'<td>'+(forms[l.form]?.label||'—')+'</td>':'')+'</tr>').join('');
+    const reason=b.form
+      ?'얼음 포화량을 넘는 수증기가 '+b.p+' hPa 층에 가장 많아요. 초과량은 1 m³당 '+(b.excess<.001?'0.001 g 미만':degree(b.excess,3)+' g')+'입니다.'
+      :'과포화된 층이 없어 얼음 기준 상대습도가 가장 높은 층을 강조했어요.';
+    const missing=selected.known?'강설 예보가 없어':'강설 여부를 알 수 없어';
+    $('profile').innerHTML='<table class="layers"><caption>'+(demo?'서울 예보 예시 · ':'')+stampText(selected.time)+
+      ' · '+(selected.kim?'KIM':'ECMWF IFS')+'</caption><thead><tr><th>기압<small>hPa</small></th><th>기온<small>°C</small></th>'+
+      '<th>습도<small>물 기준</small></th><th>과포화도<small>얼음 기준</small></th>'+(growth?'<th>성장</th>':'')+
+      '</tr></thead><tbody>'+rows+'</tbody></table><p class="small">'+reason+
+      (growth?'':' '+missing+' 모양은 추정하지 않아요.')+'</p>';
   }
-  if(!demo){sourceDetails(selected);
-  }
+  if(!demo)sourceDetails(selected);
 }
 function pickHour(){
   const day=selected.date;openPanel(dayString(day)+' 시간별 예보');
@@ -166,13 +178,18 @@ function displayWeek(){
 let city=cities[0],hours=[],selected=null,drawn='',demo=false,cacheMsg='',ticket=0,controller,loadTime=0;
 try{city=cities[Number(localStorage.getItem('snow.last'))]||cities[0]}catch{}
 function illustrate(kind){
-  const key=kind||'dendrite', v=kinds[key];
+  const key=forms[kind]?.art||'dendrite', v=kinds[key];
   if(drawn!==key){inkPlate($('art'),key);drawn=key}
-  put('latin',v[1]);put('caption',kind?'예상 형태 · '+v[0]:v[0]+' · 참고 그림');
+  put('latin',v[1]);put('caption',kind?'가능한 형태 · '+v[0]:v[0]+' · 참고 그림');
   $('art').setAttribute('aria-label',$('caption').textContent)
 }
 function action(label,go){
   $('jump').textContent=label;$('jump').hidden=!label;$('jump').onclick=go||null;
+}
+function excessText(si){
+  if(si>EPS&&si<.05)return '+0.05% 미만';
+  if(si< -EPS&&si>-.05)return '−0.05% 초과';
+  return degree(si)+'%';
 }
 function choose(a){
   if(!a)return;
@@ -196,20 +213,24 @@ function choose(a){
     title='결정 예측이 어려워요';
     text=layer?'눈 예보는 있지만 상층에서 과포화된 곳을 찾지 못했어요.':'눈 예보는 있지만 분석 가능한 상층 자료가 부족해요.';
   }else{
-    title=kinds[kind][0];
-    text=a.mixed||a.rain>0?'비와 눈이 섞여 내리면 지상에서는 모양이 달라질 수 있어요.':kinds[kind][2];
+    const form=forms[kind],art=kinds[form.art];
+    title=form.title||art[0];
+    text=form.text||art[2];
+    if(a.mixed||a.rain>0)text='비와 눈이 섞여 내리면 지상에서는 모양이 달라질 수 있어요.';
   }
   put('headline',title);put('summary',text);illustrate(kind);
   const other=denseCloud(a);
   if(other&&!a.mixed&&!(a.rain>0)&&!demo){
-    put('summary','물방울로 포화된 곳에서는 ');
-    $('summary').append(btn(kinds[other.k][0],()=>showPlate(other.k,other),'inline'),'도 가능해요.');
+    const art=forms[other.k].art;
+    put('summary','물 기준 습도가 100%에 이르면 ');
+    $('summary').append(btn(kinds[art][0],()=>showPlate(art,other),'inline'),'도 가능해요.');
   }
   measure('surface',a.ground,'°C');measure('snow',a.snow,'cm',a.snow===0?0:2);
   if(a.snowText)put('snow',a.snowText);
   else if(a.kma&&a.snowy&&!finite(a.snow))put('snow','양 미제공');
   measure('air',layer?.t,'°C');put('pressure',layer?layer.p+' hPa':'');
-  measure('ice',layer?round1(layer.si):null,'%');
+  if(layer&&Math.abs(layer.si)<.05)put('ice',excessText(layer.si));
+  else measure('ice',layer?.si,'%');
   if(demo)action('현재 예보 다시 조회',()=>requestData());
   else if(kind)action('시간별 예보 보기',pickHour);
   else{
