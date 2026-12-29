@@ -2,7 +2,14 @@ name: Snow forecast
 on:
   push:
     branches: [main]
+    paths: ['site/**', 'scripts/kma-*.js', 'scripts/kma-*.cjs', 'scripts/collect.cjs', 'scripts/points.json']
   workflow_dispatch:
+    inputs:
+      check_only:
+        description: '기상청 응답 형식만 검사하고 배포하지 않습니다'
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: '23 */2 * * *'
 permissions:
@@ -29,7 +36,13 @@ jobs:
           node scripts/kma-upper-test.cjs
           node scripts/kma-sonde-test.cjs
           node scripts/test.cjs
+      - name: Check KMA response formats
+        if: inputs.check_only
+        env:
+          KMA_AUTH_KEY: ${{ secrets.KMA_AUTH_KEY }}
+        run: node scripts/check-formats.cjs
       - name: Collect public forecast fields
+        if: ${{ !inputs.check_only }}
         id: prepare
         env:
           KMA_AUTH_KEY: ${{ secrets.KMA_AUTH_KEY }}
