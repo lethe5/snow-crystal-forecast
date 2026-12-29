@@ -113,7 +113,7 @@ function showPlate(kind,alternative){
   if(alternative){
     put('dialogTitle','물방울로 포화된 경우');
     inside.querySelector('.plateInfo p').textContent=kinds[kind][0]+' · 얼음 기준 과포화도 '+degree(alternative.si)+'%';
-    inside.querySelector('.plateInfo .small').textContent='선택한 상층 기온('+degree(selected.best.t)+'°C)에서 물 기준 상대습도가 100%라고 가정한 비교 예시입니다. 실제 구름이 이 상태인지는 알 수 없어요.';
+    inside.querySelector('.plateInfo .small').textContent='선택한 상층 기온('+degree(selected.best.t)+'°C)에서 물 기준 상대습도가 100%라고 가정한 비교 예시입니다. 실제 구름이 이 상태인지는 알 수 없습니다.';
   }
   inside.firstChild.append(btn('결정 도감 보기',showAtlas,'under'))
 }
@@ -138,6 +138,7 @@ function showAtlas(){
     }
     inside.append(section);
   }
+  inside.append($('atlasSources').content.cloneNode(true));
 }
 function showMethod(){
   openPanel('예측 원리');inside.append($('how').content.cloneNode(true));
@@ -151,13 +152,13 @@ function showMethod(){
     const reason=b.form
       ?b.p+' hPa 층이 '+(growth?'선택한 그림에 가장 크게 기여합니다.':'성장에 가장 유리합니다.')+
         (selected.integrated?' 층 간 고도 차를 반영했습니다.':' 연속된 고도 자료가 부족해 층별 성장 지표만 비교했습니다.')
-      :'얼음 기준 과포화도가 가장 높은 층을 강조했어요. 결정이 자랄 과포화층은 찾지 못했습니다.';
+      :'얼음 기준 과포화도가 가장 높은 층을 강조했습니다. 결정이 자랄 과포화층은 찾지 못했습니다.';
     const missing=selected.known?'강설 예보가 없어':'강설 여부를 알 수 없어';
     $('profile').innerHTML='<table class="layers"><caption>'+(demo?'서울 예보 예시 · ':'')+stampText(selected.time)+
       ' · '+(selected.kim?'KIM':'ECMWF IFS')+'</caption><thead><tr><th>기압<small>hPa</small></th><th>기온<small>°C</small></th>'+
       '<th>습도<small>물 기준</small></th><th>과포화도<small>얼음 기준</small></th>'+(growth?'<th>성장</th>':'')+
       '</tr></thead><tbody>'+rows+'</tbody></table><p class="small">'+reason+
-      (growth?'':' '+missing+' 모양은 추정하지 않아요.')+'</p>';
+      (growth?'':' '+missing+' 모양은 추정하지 않습니다.')+'</p>';
   }
   if(!demo&&selected)sourceDetails(selected);
 }
@@ -350,23 +351,23 @@ function showDescent(a,key,l,d){
   heading('구름 속 성장');
   para(l.p+' hPa (해발 약 '+Math.round(l.z)+' m)에서 기온은 '+degree(l.t)+'°C, 얼음 기준 과포화도는 '+excessText(l.si)+'입니다.');
   const shapes=refinements(key,l);
-  if(shapes.length)para('비슷한 조건에서 관찰한 세부 모양도 함께 볼 수 있어요. 크기와 성장 시간에 따라 달라집니다.');
+  if(shapes.length)para('아래 그림은 비슷한 조건에서 관찰된 예입니다. 세부 모양은 결정의 크기와 성장 시간에 따라 달라집니다.');
   heading('아래층을 지나면');
-  if(!d.below.length)para('성장층 아래의 기온과 습도 자료가 부족해 낙하 중 변화를 판단하기 어려워요.');
-  if(d.capped)para('아래에서 판이 자라는 조건이 이어져 기둥 양쪽 끝에 판이 붙을 수 있어요.');
-  if(d.wet.length)para(where(d.wet)+'에 과냉각 물방울이 예보됐어요. 결정에 부딪혀 얼어붙으면 표면이 오돌토돌해져요.');
-  if(d.both.length)para(where(d.both)+'에 구름얼음과 눈이 함께 있어요. 입자끼리 부딪혀 엉길 수 있지만 실제로 붙을지는 알 수 없어요.');
-  if(d.dry.length)para(where(d.dry)+'의 건조한 공기 속에서 얼음이 수증기로 변해 결정이 작아지거나 모서리가 둥글어질 수 있어요.');
-  if(d.melt.length)para(where(d.melt)+'는 기온이 영상이고 습도가 충분해 결정이 녹기 쉬워요.');
-  if(d.below.length&&!d.dry.length&&!d.melt.length&&!d.wet.length&&!d.both.length&&!d.capped)para('자료가 있는 아래층에서 뚜렷한 건조·융해 조건은 보이지 않아요.');
+  if(!d.below.length)para('성장층 아래의 기온과 습도 자료가 부족해 낙하 중 변화를 판단하기 어렵습니다.');
+  if(d.capped)para('아래층에서는 판이 자라기 좋아 기둥 양 끝에 얇은 판이 생길 수 있습니다.');
+  if(d.wet.length)para(where(d.wet)+'에서는 과냉각 물방울이 예상됩니다. 물방울이 결정에 부딪혀 얼어붙으면 표면에 작은 얼음 알갱이가 생깁니다.');
+  if(d.both.length)para(where(d.both)+'에서는 구름얼음과 눈이 함께 나타날 것으로 예상됩니다. 입자들이 부딪히면 서로 엉길 수 있습니다.');
+  if(d.dry.length)para(where(d.dry)+'에서는 공기가 건조해 얼음이 수증기로 변하면서 결정이 작아지거나 모서리가 둥글어질 수 있습니다.');
+  if(d.melt.length)para(where(d.melt)+'에서는 기온이 영상이고 습도가 충분해 결정이 녹기 쉽습니다.');
+  if(d.below.length&&!d.dry.length&&!d.melt.length&&!d.wet.length&&!d.both.length&&!d.capped)para('예보 자료가 있는 아래층에서는 뚜렷한 건조·융해 조건이 나타나지 않습니다.');
   if(!d.liquidKnown||!d.iceKnown){
     const terms=[!d.liquidKnown&&'착빙',!d.iceKnown&&'응집'].filter(Boolean);
-    para(terms.join('·')+' 판단에 필요한 구름 자료가 일부 또는 전부 없어, 자료가 있는 층만 살폈습니다.','small');
+    para(terms.join('·')+' 판단에 필요한 구름 자료가 부족합니다. 자료가 있는 층만 살폈습니다.','small');
   }
   heading('지상 부근');
-  const nearGround={mixed:'비와 눈이 섞여 내릴 수 있어요.',melt:'지상 부근에서 눈이 녹기 쉬워요.',
-    dry:'기온이 영상이어도 건조한 공기에서 눈이 수증기로 변하며 작아질 수 있어요.',
-    warm:'습도와 낙하 시간에 따라 눈이 녹는 정도가 달라져요.'};
+  const nearGround={mixed:'비와 눈이 섞여 내릴 수 있습니다.',melt:'지상 부근에서 눈이 녹기 쉽습니다.',
+    dry:'기온이 영상이어도 공기가 건조하면 눈이 수증기로 변하면서 작아질 수 있습니다.',
+    warm:'습도와 낙하 시간에 따라 눈이 녹는 정도가 달라집니다.'};
   const obs=finite(a.ground)?'기온 '+degree(a.ground)+'°C'+(finite(a.reh)?' · 습도 '+degree(a.reh,0)+'%':''):'지상 기온 자료가 없습니다.';
   para(obs+(nearGround[d.surface]?'\n'+nearGround[d.surface]:''));
   const art=[...shapes];
@@ -400,7 +401,7 @@ function showDescent(a,key,l,d){
   const units=document.createElement('p');units.className='small';
   units.textContent='구름물·구름얼음·눈은 g/kg 단위입니다. 연직풍은 위로 향할 때 양수이며, —는 자료가 없다는 뜻입니다.';
   steps.append(head,table,units);article.append(steps);
-  para('같은 시각, 같은 위치의 높이별 예보를 비교했습니다. 실제로 이동한 경로나 지상에서의 모양은 달라질 수 있어요.','small');
+  para('같은 시각, 같은 지점의 높이별 예보를 비교했습니다. 결정이 실제로 지나가는 경로에 따라 지상에서 보이는 모양은 달라질 수 있습니다.','small');
 }
 function showCandidates(a){
   const list=candidates(a),group=$('choicesArt');

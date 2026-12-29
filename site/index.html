@@ -124,7 +124,7 @@ th{color:var(--mid)}th:first-child,td:first-child{text-align:left}tr.best{font-w
 .catalog h3{grid-column:1/-1;font-size:.96rem}
 .catalog button{padding:5px 0;flex-direction:column;gap:3px;font-size:.9rem;scroll-margin-top:85px}
 .catalog canvas{max-width:145px}
-@media(min-width:520px){.catalog:first-child,.catalog:last-child{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:520px){.catalog:first-of-type,.catalog:last-of-type{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .large{max-width:min(420px,48vh);margin:auto}
 .plateInfo{text-align:center;line-height:1.65}
 .plateInfo .script{margin:12px 0 18px}
@@ -325,21 +325,29 @@ details{margin-top:16px}summary{cursor:pointer}#localSource:empty{display:none}.
   <div class="modalhead"><h2 id="dialogTitle"></h2><button id="closeBtn" aria-label="닫기"><i data-i="close"></i></button></div>
   <div id="inside"></div>
 </dialog>
+<template id="atlasSources">
+  <details class="detail references">
+    <summary>그림 출처</summary>
+    <p>도감의 그림 13점은 아래 논문과 관측 사진, 실험 자료를 참고해 새로 그린 삽화입니다.</p>
+    <ul>
+      <li><b>여섯 가지 성장 방식</b><br>첫 여섯 그림은 Hueholt 등(2022)의 <a href="https://www.environmentanalytics.com/pdfs/Hueholtetal_2022_BAMS_revisitingIceDiagrams.pdf#page=6" target="_blank" rel="noopener">그림 5</a>에 나온 여섯 가지 성장 방식을 하나씩 보여 줍니다.</li>
+      <li><b>판·기둥·곁가지와 착빙 결정</b><br>Kenneth G. Libbrecht의 <a href="https://www.its.caltech.edu/~atomic/snowcrystals/class/class-old.htm" target="_blank" rel="noopener" lang="en">A Guide to Snowflakes</a> (Caltech)에 실린 관측 사진을 참고했습니다.</li>
+      <li><b>다결정의 구조</b><br><a href="https://journals.ametsoc.org/abstract/journals/atsc/61/5/1520-0469_2004_061_0514_grahoi_2.0.co_2.xml" target="_blank" rel="noopener">Bailey &amp; Hallett (2004) 부록</a>에서 판이 교차하는 모습과 기둥이 한 중심에서 뻗는 모습을 참고했습니다.</li>
+      <li><b>바늘형·속 빈 기둥형·고사리형</b><br>Libbrecht의 <a href="https://arxiv.org/abs/1302.1231" target="_blank" rel="noopener">−5°C 부근 기둥 성장 실험</a>, <a href="https://www.snowcrystals.com/fishbones/fishbones.html" target="_blank" rel="noopener">고사리형 곁가지 설명</a>과 <a href="https://arxiv.org/abs/2306.13087" target="_blank" rel="noopener">2023년 실험 자료</a>를 참고했습니다.</li>
+    </ul>
+    <p>기둥형 다결정은 주로 이 예보의 분석 범위보다 추운 곳에서 자라므로 도감에서만 소개합니다.</p>
+  </details>
+</template>
 <template id="how">
   <article class="detail">
     <p>눈 예보가 있는 시각에 구름 속 각 층의 기온과 습도를 눈 결정 성장 도표와 비교합니다. 그림은 그 조건에서 자랄 수 있는 모양의 한 예입니다.</p>
     <details class="references">
-      <summary>그림과 분류의 출처</summary>
-      <p>도감의 그림 13점은 아래 자료를 참고해 새로 그린 삽화입니다. 첫 여섯 그림은 각 성장 방식의 대표적인 예입니다.</p>
+      <summary>분류와 계산의 출처</summary>
       <ul>
-        <li><b>성장 방식과 예보 기준</b><br><a href="https://doi.org/10.1175/BAMS-D-21-0271.1" target="_blank" rel="noopener">Hueholt, Yuter &amp; Miller (2022)</a>의 <a href="https://www.environmentanalytics.com/pdfs/Hueholtetal_2022_BAMS_revisitingIceDiagrams.pdf#page=6" target="_blank" rel="noopener">그림 5와 본문</a>을 따랐습니다. 기온과 과포화도 기준은 저자들이 공개한 <a href="https://osf.io/g9vzj/" target="_blank" rel="noopener">성장 구역 경계 자료</a>를 사용합니다.</li>
-        <li><b>다결정의 구조</b><br><a href="https://journals.ametsoc.org/abstract/journals/atsc/61/5/1520-0469_2004_061_0514_grahoi_2.0.co_2.xml" target="_blank" rel="noopener">Bailey &amp; Hallett (2004) 부록</a>에서 판이 교차하는 모습과 기둥이 한 중심에서 뻗는 모습을 참고했습니다.</li>
-        <li><b>눈 결정 관측 사진</b><br>Kenneth G. Libbrecht의 <a href="https://www.its.caltech.edu/~atomic/snowcrystals/class/class-old.htm" target="_blank" rel="noopener" lang="en">A Guide to Snowflakes</a> (Caltech)에서 판과 기둥, 곁가지, 착빙의 생김새를 참고했습니다.</li>
-        <li><b>세부 형태의 실험 사례</b><br>Libbrecht의 <a href="https://arxiv.org/abs/1302.1231" target="_blank" rel="noopener">−5°C 부근 기둥 성장 실험</a>, <a href="https://www.snowcrystals.com/fishbones/fishbones.html" target="_blank" rel="noopener">고사리형 곁가지 설명</a>과 <a href="https://arxiv.org/abs/2306.13087" target="_blank" rel="noopener">2023년 실험 자료</a>를 참고했습니다.</li>
+        <li><b>성장 방식과 예보 기준</b><br><a href="https://doi.org/10.1175/BAMS-D-21-0271.1" target="_blank" rel="noopener">Hueholt, Yuter &amp; Miller (2022)</a>의 성장 도표를 따랐습니다. 기온과 과포화도 기준은 저자들이 공개한 <a href="https://osf.io/g9vzj/" target="_blank" rel="noopener">성장 구역 경계 자료</a>를 사용합니다.</li>
         <li><b>성장과 승화</b><br><a href="https://doi.org/10.1029/2023MS003805" target="_blank" rel="noopener">Welss 등(2024)의 McSnow 식 4</a> 중 기온·기압·습도에 따라 달라지는 부분을 계산했습니다. 확산계수와 열전도율은 <a href="https://acp.copernicus.org/articles/22/823/2022/" target="_blank" rel="noopener">Bier 등(2022) 부록 A</a>를 참고했습니다.</li>
         <li><b>낙하 중 변화</b><br><a href="https://doi.org/10.1175/JAS-D-20-0353.1" target="_blank" rel="noopener">Heymsfield 등(2021)의 식 1</a>로 영상층에서 눈이 녹기 쉬운지 살핍니다. 구름물과 얼음, 눈 함량은 <a href="https://apihub.kma.go.kr/apiList.do?seqApi=9" target="_blank" rel="noopener">기상청 KIM 전구모델</a>을 사용합니다.</li>
       </ul>
-      <p>기둥형 다결정은 주로 이 예보의 분석 범위보다 추운 곳에서 자라므로 도감에서만 소개합니다.</p>
     </details>
     <div id="profile"></div>
     <h3>시간별 그래프와 후보 비중은 어떻게 읽나요?</h3>
@@ -375,7 +383,7 @@ details{margin-top:16px}summary{cursor:pointer}#localSource:empty{display:none}.
 <script src="./ink.js?v=7"></script>
 <script src="./model.js?v=7"></script>
 <script src="./kma.js?v=8"></script>
-<script src="./app.js?v=7"></script>
+<script src="./app.js?v=8"></script>
 </body>
 <!-- Noto Serif KR
 Copyright 2012 Google Inc. All Rights Reserved.
