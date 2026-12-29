@@ -10,13 +10,15 @@ async function localData(city,points){
     return res.json();
   };
   try{
-    const head=await get('latest.json');
+    // Refresh the pointer at most once per minute in a shared CDN cache. Use
+    // its publication time to keep a location file tied to the same snapshot.
+    const head=await get('latest.json?m='+Math.floor(Date.now()/60000));
     const age=Date.now()-head.time;
     if(!head.enabled||!finite(age)||age< -300000||age>4*3600000)return null;
     const near=points.reduce((a,b)=>distanceTo(city,b)<distanceTo(city,a)?b:a);
     const km=distanceTo(city,near);
     if(km>8)return null;
-    const data=await get('data/'+near[1].toFixed(2)+'_'+near[2].toFixed(2)+'.json');
+    const data=await get('data/'+near[1].toFixed(2)+'_'+near[2].toFixed(2)+'.json?v='+head.time);
     if(!data.hours||data.lat!==near[1]||data.lon!==near[2]||data.time!==head.time)return null;
     const stations=(head.radios||[]).map(s=>({...s,km:distanceTo(city,[s.station,s.lat,s.lon])})).sort((a,b)=>a.km-b.km);
     return {...data,km,point:near[0],sonde:stations[0]?.km<150?stations[0]:null};

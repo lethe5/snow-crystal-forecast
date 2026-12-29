@@ -24,6 +24,8 @@ const sonde=require('./kma-sonde.cjs');
   assert.deepEqual(calls,[['sonde',{tm:'202612311200',stn:0,pa:0,help:0,disp:0}]]);
   assert.deepEqual(result,[{time:'2026-12-31T21:00',station:'북강릉',lat:37.80456,lon:128.85535,
     layers:[{p:925,t:1.2,td:-2.1},{p:850,t:-4.2,td:-5.1}]}]);
+  const fixed='#START7777\n# YYMMDDHHMI STN PA GH TA TD WD WS FLAG\n# UTC ID hPa m C C deg m/s 0\n202612311200 47104 925 745 1.2 -2.1 12 3 010000001000';
+  assert.equal((await sonde(async()=>fixed,now))[0].layers[0].p,925);
   const csv='#TM,STN,LAT,LON,PA,TA,TD\n202701010000,138,36.03,129.38,700,-20,-23';
   const actual=await sonde(async()=>csv,now+1000);
   assert.deepEqual(actual,[{time:'2027-01-01T09:00',station:'포항',lat:36.03,lon:129.38,layers:[{p:700,t:-20,td:-23}]}]);

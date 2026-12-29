@@ -15,7 +15,7 @@ function fields(line) {
   return cells.map(s => s.trim().replace(/^"([^"]*)"$/, '$1').trim());
 }
 
-function parseProfile(raw, variable, base) {
+function parseProfile(raw, variable, base, request) {
   const result = new Map();
   if (typeof raw !== 'string' || raw.length > 2e6 ||
       /^\s*[[{<]/.test(raw) || /^\s*#?\s*(?:오류|error)\s*:/im.test(raw)) return result;
@@ -49,7 +49,11 @@ function parseProfile(raw, variable, base) {
       const value = direct >= 0 ? direct : index('VALUE', 'VAL', 'VALUS', 'VALUES', 'DATA');
       const label = index('NAME', 'VAR', 'VARS', 'VARIABLE', 'VAR_NAME');
       const levels = names.map(c => /^(\d{3,4})(?:HPA)?$/.exec(c)?.[1]).map(Number);
-      header = { lead, valid, level, value, label, levels, direct, base: index('TMFC', 'BASE_TIME'),
+      // The API's pressure-level CSV does not repeat the requested variable.
+      // Trust VALUE only for this exact schema and the matching fixed request.
+      const gridCSV = cells.join(',') === 'TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE' &&
+        request.vars === variable && request.group === 'KIMG' && request.data === 'P';
+      header = { lead, valid, level, value, label, levels, direct, gridCSV, base: index('TMFC', 'BASE_TIME'),
         unit: index('UNIT', 'UNITS'), count: cells.length };
       continue;
     }
@@ -57,7 +61,10 @@ function parseProfile(raw, variable, base) {
     if (header.base >= 0 && utc(cells[header.base]) !== compact(base)) continue;
     if (header.unit >= 0 && cells[header.unit] !== unit) continue;
     if (header.label >= 0 && !named(cells[header.label])) continue;
-    if (!meta && header.label < 0 && header.direct < 0) continue;
+    if (header.gridCSV) {
+      if (!/^\d+$/.test(cells[4]) || !/^\d+$/.test(cells[5]) ||
+          !(Math.abs(Number(cells[6])-request.lon)<0.35 && Math.abs(Number(cells[7])-request.lat)<0.35)) continue;
+    } else if (!meta && header.label < 0 && header.direct < 0) continue;
     let hour;
     if (header.valid >= 0) {
       hour = validTimes.get(utc(cells[header.valid]));
@@ -69,6 +76,7 @@ function parseProfile(raw, variable, base) {
           (hour !== undefined && +hf !== hour)) continue;
       hour = +hf;
     }
+    if (hour < request.hf1 || hour > request.hf2) continue;
     function add(p, v) {
       if (!LEVELS.includes(p) || !/^[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?$/.test(v)) return;
       const n = Number(v);
@@ -84,19 +92,27 @@ function parseProfile(raw, variable, base) {
   return result;
 }
 
-async function kimProfile(lat, lon, query, now = Date.now()) {
+async function kimProfile(lat, lon, query, now = Date.now(), hours = null) {
   if (![lat, lon, now].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ||
       now < 0 || now > 4102444800000) return {};
   // Use the latest six-hourly UTC run at least six hours old. Omit lvl_lst
   // to request the full pressure profile, then retain only the specified levels.
   const base = (Math.floor(now / (6 * HOUR)) - 1) * 6 * HOUR;
-  const params = { group: 'KIMG', data: 'P', tmfc: compact(base), hf1: 0, hf2: MAX_LEAD,
+  const leads = [];
+  for(let lead=0;lead<=MAX_LEAD;lead+=3){
+    const time = base + lead * HOUR;
+    if (!hours || (time>=Math.floor(now/HOUR)*HOUR && [2,3,6,7].includes(hours[kst(time)]?.pty))) leads.push(lead);
+  }
+  if (!leads.length) return {};
+  const params = { group: 'KIMG', data: 'P', tmfc: compact(base), hf1: leads[0], hf2: leads.at(-1),
     hf_int: 3, lon, lat, dataType: 'CSV', help: 1 };
   try {
-    const [temp, humidity] = await Promise.all(['T', 'rh_liq'].map(async vars =>
-      parseProfile(await query('kim', { ...params, vars }), vars, base)));
+    const [temp, humidity] = await Promise.all(['T', 'rh_liq'].map(async vars => {
+      const req={...params,vars};
+      return parseProfile(await query('kim',req),vars,base,req);
+    }));
     const out = {};
-    for (let hr = 0; hr <= MAX_LEAD; hr += 3) {
+    for (const hr of leads) {
       const layers = [];
       for (const p of LEVELS) {
         const kelvin = temp.get(hr)?.get(p), rhw = humidity.get(hr)?.get(p);

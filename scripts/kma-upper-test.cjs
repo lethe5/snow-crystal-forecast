@@ -38,6 +38,17 @@ async function test() {
   ]) assert.deepEqual(await get(T, invalid), {});
   assert.deepEqual(await get(T.replaceAll('T(K)', 'T(C)'),r), {});
   assert.deepEqual(await get('HF,LEVEL,T\n3,850,-10.5',r), {});
+  const csv = 'TMFC,HF,TMEF,LVL,IX,IY,LON,LAT,VALUE\n';
+  const point = '2026122818,3,2026122821,850,442,625,127.032,37.52,';
+  const kelvin = csv + point + '258.15', water = csv + point + '99.90';
+  assert.deepEqual(await get(kelvin,water),{'2026-12-29T06:00':[{p:850,t:-15,rhw:99.9}]});
+  assert.deepEqual(await get(kelvin,water.replace('127.032','126.3')), {});
+  assert.deepEqual(await get(kelvin,water.replace('2026122821','2026122822')), {});
+  assert.deepEqual(await get(water,kelvin), {});
+  const scoped=[];
+  await kimProfile(37.5,127,async (id,q)=>{scoped.push([q.hf1,q.hf2]);return ''},now,
+    {'2026-12-29T06:00':{pty:3},'2026-12-29T15:00':{pty:2},'2026-12-29T18:00':{pty:0}});
+  assert.deepEqual(scoped,[[12,12],[12,12]]);
   assert.deepEqual(await kimProfile(37.5,127,async () => {throw Error('network');},now), {});
   console.log('KIM synthetic profile cases passed');
 }
