@@ -371,3 +371,108 @@ function inkPlate(canvas,kind='dendrite',size=1350){
     default:at(0,0,-9,1,1,()=>stellar());
   }
 }
+
+// Illustrative changes only. Keep the selected crystal's orientation, line work
+// and proportions. The amount of shrinkage and number of beads are schematic.
+function inkDescent(canvas,source,change){
+  const size=source.width;
+  if(change==='capped')return inkPlate(canvas,'capped',size);
+  canvas.width=canvas.height=size;
+  const c=canvas.getContext('2d'),tau=2*Math.PI;
+  c.setTransform(size/500,0,0,size/500,size/2,size/2);
+  c.lineCap=c.lineJoin='round';c.strokeStyle='#171716';c.imageSmoothingQuality='high';
+  function crystal(x,y,scale,angle=0){
+    c.save();c.translate(x,y);c.rotate(angle);c.scale(scale,scale);
+    c.drawImage(source,-250,-250,500,500);c.restore();
+  }
+  if(change==='both'){
+    crystal(-71,-80,.64,.48);
+    crystal(69,-31,.64,-.96);
+    crystal(-18,90,.66);
+    return;
+  }
+  // The original has opaque white faces and clear space between its branches.
+  // A small mask lets us place rime on the ice and follow the actual outline.
+  const mask=document.createElement('canvas'),n=160,step=500/n;
+  mask.width=mask.height=n;
+  const m=mask.getContext('2d',{willReadFrequently:true});
+  m.drawImage(source,0,0,n,n);
+  const pixels=m.getImageData(0,0,n,n).data;
+  const solid=(x,y)=>pixels[(y*n+x)*4+3]>110;
+  if(change==='wet'){
+    crystal(0,0,1);
+    let seed=737;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const contacts=[];
+    for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){
+      if(!solid(x,y))continue;
+      const edge=!solid(x-1,y)||!solid(x,y-1)||!solid(x+1,y)||!solid(x,y+1);
+      if(edge||random()<.14)contacts.push([x,y]);
+    }
+    for(let i=0;i<100&&contacts.length;i++){
+      const [x,y]=contacts[Math.floor(random()*contacts.length)];
+      for(let j=0;j<4;j++){
+        const u=j?x+Math.round(11*random()-5.5):x,v=j?y+Math.round(11*random()-5.5):y;
+        if(!solid(u,v))continue;
+        const r=4+random()*7;
+        c.save();c.translate((u+.5)*step-250,(v+.5)*step-250);c.rotate(random()-.5);
+        c.beginPath();c.ellipse(0,0,r,r*(.8+.4*random()),0,0,tau);
+        c.fillStyle='#fff';c.fill();c.lineWidth=2.3;c.stroke();
+        c.beginPath();c.arc(0,0,r*.58,0,1.87);c.lineWidth=.34*r;c.stroke();
+        c.restore();
+      }
+    }
+    return;
+  }
+  // Walk the exterior, rounding short facets. Interior engraving and any
+  // pinholes in the drawing should never turn into extra outlines.
+  let start=0;
+  while(start<n*n&&!solid(start%n,Math.floor(start/n)))start++;
+  if(start===n*n)return;
+  const x0=start%n,y0=Math.floor(start/n),edge=[];
+  let x=x0,y=y0,dx=1,dy=0;
+  do{
+    edge.push([x*step-250,y*step-250]);
+    // Turn left at diagonal junctions so fine, oblique branches stay connected.
+    const aheadX=x+(dx+dy>0?0:-1),aheadY=y+(dy-dx>0?0:-1);
+    if(solid(aheadX,aheadY))[dx,dy]=[dy,-dx];
+    else if(!solid(x+(dx-dy>0?0:-1),y+(dy+dx>0?0:-1)))[dx,dy]=[-dy,dx];
+    x+=dx;y+=dy;
+  }while((x!==x0||y!==y0)&&edge.length<n*n);
+  const dry=change==='dry',outline=new Path2D();
+  const stride=dry?3:9;
+  for(let i=0;i<edge.length;i+=stride){
+    const [a,b]=edge[i],[u,v]=edge[(i+stride)%edge.length];
+    if(!i)outline.moveTo(a,b);
+    outline.quadraticCurveTo(a,b,(a+u)/2,(b+v)/2);
+  }
+  outline.closePath();
+  if(dry){
+    c.save();c.setLineDash([8,9]);c.strokeStyle='#93938e';c.lineWidth=2.8;
+    c.stroke(outline);c.restore();
+    c.scale(.64,.64);c.clip(outline);crystal(0,0,1);
+    c.lineWidth=4;c.stroke(outline);
+    return;
+  }
+  // Translucent film with a dark meniscus, a fine inner rim and droplets.
+  c.save();c.translate(0,-30);c.scale(.87,.87);
+  c.fillStyle='#fafafa';c.fill(outline);
+  c.lineWidth=24;c.stroke(outline);c.strokeStyle='#fff';c.lineWidth=18;c.stroke(outline);
+  c.clip(outline);c.globalAlpha=.8;crystal(0,0,1);c.restore();
+  function drop(x,y,r,neck){
+    c.save();c.translate(x,y);c.scale(r,r);
+    c.beginPath();c.moveTo(0,-neck);
+    c.bezierCurveTo(.18,-.9,1,-.55,1,.15);
+    c.bezierCurveTo(1,1.39,-1,1.39,-1,.15);
+    c.bezierCurveTo(-1,-.55,-.18,-.9,0,-neck);
+    c.fillStyle='#fff';c.fill();c.lineWidth=.12;c.stroke();
+    c.beginPath();c.arc(0,.11,.69,-.13,1.91);c.lineWidth=.22;c.stroke();
+    c.beginPath();c.moveTo(-.65,-.12);c.lineTo(-.41,-.53);c.lineWidth=.1;c.stroke();
+    c.restore();
+  }
+  const lowest=edge.reduce((a,b)=>b[1]>a[1]?b:a);
+  const right=edge.reduce((a,b)=>b[0]+b[1]>a[0]+a[1]?b:a);
+  drop(lowest[0]*.87,lowest[1]*.87-3,22,1.57);
+  if(Math.abs(right[0]-lowest[0])>60)drop(right[0]*.87,right[1]*.87-13,15,1.52);
+  drop(lowest[0]*.87+1,Math.min(lowest[1]*.87+43,236),12,1.65);
+}

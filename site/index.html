@@ -153,12 +153,27 @@ th{color:var(--mid)}th:first-child,td:first-child{text-align:left}tr.best{font-w
 }
 #variants:not(:empty){display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:.825rem;color:var(--dim);margin-top:3px}
 #variants button{min-height:30px}
-#journey{width:100%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #888;font-size:.925rem;min-height:43px;padding:5px 0;margin:-8px 0 7px;gap:6px}
-#journey strong{font-weight:600}
+#journey{width:100%;justify-content:flex-start;text-align:left;border-bottom:1px solid #888;font-size:.925rem;min-height:55px;padding:10px 0;margin:-8px 0 5px;gap:14px}
+#journey strong{display:block;font-weight:600}
+#journey>i{margin-left:auto}
 #journey .icon{transform:rotate(-90deg);width:16px;height:16px}
-#journey:hover #routeNote{text-decoration:underline;text-underline-offset:4px}
-#routeNote{margin-left:auto;color:var(--mid);font-size:.85rem;text-align:right}
+#journey:hover strong{text-decoration:underline;text-underline-offset:4px}
+#routeNote{color:var(--mid);font-size:.85rem}
+#fallPreview{display:flex;align-items:center;gap:3px}
+#fallPreview canvas{width:46px}
+.effects{display:flex;flex-wrap:wrap;gap:0 15px;margin:9px 0 4px;border-bottom:1px solid var(--edge)}
+.effects button{font-size:.91rem;color:var(--mid);padding:4px 0;border-bottom:2px solid transparent;min-height:40px}
+.effects button[aria-pressed=true],.effects button:hover{color:var(--ink);border-color:currentColor}
+.effects button[aria-pressed=true]{font-weight:600}
+.fallPair{display:grid;grid-template-columns:minmax(0,1fr) 9% minmax(0,1fr);align-items:center;text-align:center;justify-items:center;margin:14px 0;padding-bottom:15px;border-bottom:1px solid var(--edge)}
+.fallPair canvas{max-width:186px}
+.fallPair span{font:normal 1.8rem/1 var(--roman);color:var(--mid)}
+.fallPair b{font-size:.92rem;font-weight:600;line-height:1.5;margin-top:6px}
+.fallPair b:last-child{grid-column:3}
 .fall h3{margin-top:16px}.fall h3:first-of-type{margin-top:8px}.fall p{white-space:pre-line}
+.fall details p,.fall details ul{font-size:.88rem;overflow-wrap:anywhere}
+.fall details summary+p{margin-top:9px}
+.fall .small{line-height:1.6}
 .fall .samples{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(114px,1fr))}
 .samples button{flex-direction:column;font-size:.85rem;padding:6px}
 .samples canvas{max-width:125px}.samples button:hover{background:#f2f2ef}
@@ -168,8 +183,13 @@ th{color:var(--mid)}th:first-child,td:first-child{text-align:left}tr.best{font-w
 .fall summary{font-size:.9rem;font-weight:600}
 .fall .layers+p{line-height:1.5}
 @media(max-width:760px){
-  #journey{margin-top:-12px;font-size:.85rem;min-height:42px}
-  #routeNote,#variants:not(:empty){font-size:.77rem}
+  #journey{margin-top:-12px;font-size:.9rem;gap:10px}
+  #routeNote{font-size:.815rem}
+  #fallPreview canvas{width:clamp(32px,10vw,44px)}
+  .fallPair span{font-size:1.3rem}
+  .fallPair b,.effects button{font-size:.83rem}
+  .effects{column-gap:11px}
+  #variants:not(:empty){font-size:.77rem}
   #variants:not(:empty){margin-bottom:-5px}
 }
 @media(max-width:390px){.brand{font-size:1.14rem}#logo{width:29px;height:29px}nav{gap:8px;font-size:.87rem}#placeName{max-width:93px}.under{font-size:.81rem;gap:3px}#explain{gap:3px}.moment{font-size:.84rem}h1{font-size:1.65rem}.hours{grid-template-columns:repeat(3,1fr)}dt small{font-size:.75rem}}
@@ -297,7 +317,10 @@ details{margin-top:16px}summary{cursor:pointer}#localSource:empty{display:none}.
         <div><dt><i data-i="upper"></i>상층 기온<small id="pressure"></small></dt><dd id="air">—</dd></div>
         <div><dt><i data-i="drop"></i>수증기 과포화도<small>얼음 기준</small></dt><dd id="ice">—</dd></div>
       </dl>
-      <button id="journey" aria-haspopup="dialog" hidden><strong>지상까지의 변화</strong><span id="routeNote"></span><i data-i="angle"></i></button>
+      <button id="journey" aria-haspopup="dialog" hidden>
+        <span id="fallPreview" aria-hidden="true"><canvas id="fallStart"></canvas>→<canvas id="fallEnd"></canvas></span>
+        <span><strong>눈송이가 내려오는 동안</strong><span id="routeNote"></span></span><i data-i="angle"></i>
+      </button>
       <div class="act"><button class="under" id="jump" hidden></button><button id="explain" class="textlink" aria-haspopup="dialog"><i data-i="help"></i>예측 원리</button></div>
     </div>
   </div>
@@ -336,6 +359,7 @@ details{margin-top:16px}summary{cursor:pointer}#localSource:empty{display:none}.
       <li><b>바늘형·속 빈 기둥형·고사리형</b><br>Libbrecht의 <a href="https://arxiv.org/abs/1302.1231" target="_blank" rel="noopener">−5°C 부근 기둥 성장 실험</a>, <a href="https://www.snowcrystals.com/fishbones/fishbones.html" target="_blank" rel="noopener">고사리형 곁가지 설명</a>과 <a href="https://arxiv.org/abs/2306.13087" target="_blank" rel="noopener">2023년 실험 자료</a>를 참고했습니다.</li>
     </ul>
     <p>기둥형 다결정은 주로 이 예보의 분석 범위보다 추운 곳에서 자라므로 도감에서만 소개합니다.</p>
+    <p><b>눈송이가 내려오는 동안</b><br>도감 그림을 바탕으로 <a href="https://doi.org/10.1038/s41467-018-06689-x" target="_blank" rel="noopener">승화 실험</a>, <a href="https://doi.org/10.1002/2017JD027909" target="_blank" rel="noopener">눈송이가 녹는 과정의 모의실험</a>, <a href="https://wxguys.ssec.wisc.edu/2012/03/05/how-do-large-snowflakes-form/" target="_blank" rel="noopener">결정이 엉기는 과정</a>을 참고해 변화 예시를 그렸습니다. 크기와 물방울 수 등은 이해를 돕기 위해 정한 값입니다.</p>
   </details>
 </template>
 <template id="how">
@@ -380,10 +404,10 @@ details{margin-top:16px}summary{cursor:pointer}#localSource:empty{display:none}.
     <p class="small">기상자료 및 지역 검색 · Open-Meteo · ECMWF · GeoNames · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. 지역명 검색에는 국가공간정보포털·공공데이터포털의 <a href="https://github.com/KnellBalm/kr-admin-geojson" target="_blank" rel="noopener">2023년 시군구 경계 자료</a>를 가공한 대표 좌표를 사용합니다. 행정구역 개편 이후 이름과 다를 수 있습니다. 글꼴 Noto Serif KR, Allura · SIL OFL 1.1.</p>
   </article>
 </template>
-<script src="./ink.js?v=7"></script>
+<script src="./ink.js?v=8"></script>
 <script src="./model.js?v=7"></script>
 <script src="./kma.js?v=8"></script>
-<script src="./app.js?v=8"></script>
+<script src="./app.js?v=9"></script>
 </body>
 <!-- Noto Serif KR
 Copyright 2012 Google Inc. All Rights Reserved.

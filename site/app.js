@@ -328,41 +328,81 @@ function showOrigin(a,key,l){
   const d=descent(a,l);
   $('journey').hidden=!d;
   if(!d)return;
-  const hints=[];
-  if(d.surface==='mixed')hints.push('비와 섞임');
-  if(d.melt.length||d.surface==='melt')hints.push('융해 조건');
-  if(d.wet.length)hints.push('과냉각 물방울');
-  if(d.dry.length||d.surface==='dry')hints.push('건조층');
-  if(d.both.length)hints.push('구름얼음과 눈');
-  if(d.capped)hints.push('판상 성장층');
-  if(d.surface==='warm'&&!d.melt.length)hints.push('지상 영상');
-  put('routeNote',hints.length?hints.slice(0,2).join(' · '):d.below.length?'아래층 조건 보기':'아래층 자료 부족');
-  $('journey').onclick=()=>showDescent(a,key,l,d);
+  const changes=fallExamples(d);
+  const first=changes[0];
+  const preview=$('fallPreview');
+  preview.hidden=!first;
+  if(first){
+    inkPlate($('fallStart'),key,360);
+    inkDescent($('fallEnd'),$('fallStart'),first.id);
+  }
+  put('routeNote',first?first.note:fallUncertain(d));
+  $('journey').onclick=()=>showDescent(a,key,l,d,changes);
 }
-function showDescent(a,key,l,d){
-  openPanel('지상까지의 변화');
+// Illustrate each possible process separately. A column of weather data does
+// not tell us the order of collisions, the final shape or the amount of ice lost.
+function fallExamples(d){
+  const items=[];
+  if(d.melt.length||d.surface==='melt')items.push({
+    id:'melt',name:'일부 녹음',label:'일부 녹은 결정',note:'가장자리가 녹을 수 있습니다.',
+    text:'기온이 영상이고 공기가 충분히 습한 곳에서는 얼음이 녹기 쉽습니다. 뾰족한 끝이 둥글어지고 표면에 물방울이 맺힐 수 있습니다.'});
+  if(d.capped)items.push({
+    id:'capped',name:'양 끝에 판이 자람',label:'양끝 판상 결정',note:'양 끝에 판이 자랄 수 있습니다.',
+    text:'기둥형 결정이 판이 자라기 좋은 층을 지나면 양 끝에 얇은 육각판이 하나씩 자랄 수 있습니다.'});
+  if(d.wet.length)items.push({
+    id:'wet',name:'물방울이 얼어붙음',label:'얼음 알갱이가 붙은 결정',note:'표면이 거칠어질 수 있습니다.',
+    text:'영하에서도 얼지 않고 떠 있는 물방울이 눈 결정에 부딪혀 얼어붙으면 표면에 작은 얼음 알갱이가 생깁니다.'});
+  if(d.both.length)items.push({
+    id:'both',name:'서로 엉김',label:'여러 결정이 엉긴 눈송이',note:'서로 엉겨 커질 수 있습니다.',
+    text:'구름얼음과 눈이 같은 높이에 있을 것으로 예상됩니다. 결정들이 부딪혀 서로 붙으면 더 큰 눈송이가 될 수 있습니다.'});
+  if(d.dry.length||d.surface==='dry')items.push({
+    id:'dry',name:'작아짐',label:'작아진 결정',note:'크기가 작아질 수 있습니다.',
+    text:'건조한 공기에서는 얼음이 녹지 않고 바로 수증기로 변할 수 있습니다. 그러면 결정이 작아지고 모서리가 둥글어집니다. 점선은 원래 크기를 나타냅니다.'});
+  return items;
+}
+function fallUncertain(d){
+  if(!d.below.length)return '아래쪽 대기 자료가 부족합니다.';
+  if(d.surface==='warm')return '녹는 정도를 판단하기 어렵습니다.';
+  if(!d.liquidKnown||!d.iceKnown||d.surface==='mixed')return '모양 변화를 판단하기 어렵습니다.';
+  return '뚜렷한 변화가 예상되는 층이 없습니다.';
+}
+function showDescent(a,key,l,d,changes,index=0){
+  openPanel('눈송이가 내려오는 동안');
   const article=document.createElement('article');
   article.className='detail fall';
   inside.append(article);
   const heading=text=>{const h=document.createElement('h3');h.textContent=text;article.append(h)};
   const para=(text,cls='')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;article.append(p);return p};
-  const where=levels=>levels.map(v=>v.p).join('·')+' hPa';
   para(stampText(a.time)+' · '+kinds[key][0],'small');
-  heading('구름 속 성장');
-  para(l.p+' hPa (해발 약 '+Math.round(l.z)+' m)에서 기온은 '+degree(l.t)+'°C, 얼음 기준 과포화도는 '+excessText(l.si)+'입니다.');
-  const shapes=refinements(key,l);
-  if(shapes.length)para('아래 그림은 비슷한 조건에서 관찰된 예입니다. 세부 모양은 결정의 크기와 성장 시간에 따라 달라집니다.');
-  heading('아래층을 지나면');
-  if(!d.below.length)para('성장층 아래의 기온과 습도 자료가 부족해 낙하 중 변화를 판단하기 어렵습니다.');
-  if(d.capped)para('아래층에서는 판이 자라기 좋아 기둥 양 끝에 얇은 판이 생길 수 있습니다.');
-  if(d.wet.length)para(where(d.wet)+'에서는 과냉각 물방울이 예상됩니다. 물방울이 결정에 부딪혀 얼어붙으면 표면에 작은 얼음 알갱이가 생깁니다.');
-  if(d.both.length)para(where(d.both)+'에서는 구름얼음과 눈이 함께 나타날 것으로 예상됩니다. 입자들이 부딪히면 서로 엉길 수 있습니다.');
-  if(d.dry.length)para(where(d.dry)+'에서는 공기가 건조해 얼음이 수증기로 변하면서 결정이 작아지거나 모서리가 둥글어질 수 있습니다.');
-  if(d.melt.length)para(where(d.melt)+'에서는 기온이 영상이고 습도가 충분해 결정이 녹기 쉽습니다.');
-  if(d.below.length&&!d.dry.length&&!d.melt.length&&!d.wet.length&&!d.both.length&&!d.capped)para('예보 자료가 있는 아래층에서는 뚜렷한 건조·융해 조건이 나타나지 않습니다.');
-  if(!d.liquidKnown||!d.iceKnown){
-    const terms=[!d.liquidKnown&&'착빙',!d.iceKnown&&'응집'].filter(Boolean);
-    para(terms.join('·')+' 판단에 필요한 구름 자료가 부족합니다. 자료가 있는 층만 살폈습니다.','small');
+  if(changes.length){
+    const options=document.createElement('div');
+    options.className='effects';
+    options.setAttribute('role','group');
+    options.setAttribute('aria-label','변화 예시 선택');
+    if(changes.length>1)article.append(options);
+    const pair=document.createElement('div');
+    pair.className='fallPair';
+    pair.innerHTML='<canvas role="img"></canvas><span aria-hidden="true">→</span><canvas role="img"></canvas><b>구름 속 결정</b><b>변화 예시</b>';
+    article.append(pair);
+    const [start,end]=pair.querySelectorAll('canvas');
+    inkPlate(start,key,540);
+    start.setAttribute('aria-label',kinds[key][0]);
+    const message=para('');
+    message.setAttribute('aria-live','polite');
+    function select(i){
+      index=i;
+      const change=changes[i];
+      for(const [n,b] of Array.from(options.children).entries())b.setAttribute('aria-pressed',String(n===i));
+      inkDescent(end,start,change.id);
+      end.setAttribute('aria-label',change.label);
+      pair.lastChild.textContent=change.label;
+      message.textContent=change.text;
+    }
+    if(changes.length>1)changes.forEach((c,i)=>options.append(btn(c.name,()=>select(i))));
+    select(index);
+    para((changes.length>1?'각 변화는 따로 그린 예시입니다. ':'오른쪽은 변화 예시입니다. ')+'실제 눈송이의 모양과 크기는 땅에 닿기까지 어떤 곳을 지나는지에 따라 달라집니다.','small');
+  }else{
+    para(fallUncertain(d)+' 예보 그림은 구름 속에서 자랄 수 있는 모양입니다. 땅에 닿을 때까지 그 모양이 유지될지는 알 수 없습니다.');
   }
   heading('지상 부근');
   const nearGround={mixed:'비와 눈이 섞여 내릴 수 있습니다.',melt:'지상 부근에서 눈이 녹기 쉽습니다.',
@@ -370,18 +410,18 @@ function showDescent(a,key,l,d){
     warm:'습도와 낙하 시간에 따라 눈이 녹는 정도가 달라집니다.'};
   const obs=finite(a.ground)?'기온 '+degree(a.ground)+'°C'+(finite(a.reh)?' · 습도 '+degree(a.reh,0)+'%':''):'지상 기온 자료가 없습니다.';
   para(obs+(nearGround[d.surface]?'\n'+nearGround[d.surface]:''));
-  const art=[...shapes];
+  const art=refinements(key,l);
   if(d.capped)art.push('capped');
   if(d.wet.length)art.push('rimed');
   if(art.length){
-    heading('이 조건에서 볼 수 있는 예시');
+    heading('관련 도감 그림');
     const group=document.createElement('div');group.className='samples';
     for(const k of art){
       const b=btn(kinds[k][0],()=>{
         showPlate(k);
         const link=inside.querySelector('.under');
-        link.textContent='지상까지의 변화로 돌아가기';
-        link.onclick=()=>showDescent(a,key,l,d);
+        link.textContent='눈송이 변화 설명으로 돌아가기';
+        link.onclick=()=>showDescent(a,key,l,d,changes,index);
       });
       const canvas=document.createElement('canvas');inkPlate(canvas,k,320);
       b.prepend(canvas);group.append(b);
@@ -400,8 +440,24 @@ function showDescent(a,key,l,d){
   }
   const units=document.createElement('p');units.className='small';
   units.textContent='구름물·구름얼음·눈은 g/kg 단위입니다. 연직풍은 위로 향할 때 양수이며, —는 자료가 없다는 뜻입니다.';
-  steps.append(head,table,units);article.append(steps);
-  para('같은 시각, 같은 지점의 높이별 예보를 비교했습니다. 결정이 실제로 지나가는 경로에 따라 지상에서 보이는 모양은 달라질 수 있습니다.','small');
+  const info=document.createElement('p');
+  info.textContent='결정이 자라기 좋은 층은 '+l.p+' hPa(해발 약 '+Math.round(l.z)+' m)입니다. 기온은 '+degree(l.t)+'°C, 얼음 기준 과포화도는 '+excessText(l.si)+'입니다.';
+  steps.append(head,info);
+  const levels=document.createElement('ul');
+  for(const [label,rows] of [['녹기 쉬운 층',d.melt],['과냉각 물방울',d.wet],['구름얼음과 눈',d.both],['건조한 층',d.dry]]){
+    if(!rows.length)continue;
+    const item=document.createElement('li');
+    item.textContent=label+' · '+rows.map(v=>v.p).join('·')+' hPa';
+    levels.append(item);
+  }
+  if(levels.children.length)steps.append(levels);
+  steps.append(table,units);article.append(steps);
+  if(!d.below.length&&changes.length)para('결정이 자라는 층 아래의 기온과 습도 자료가 부족합니다.','small');
+  if(!d.liquidKnown||!d.iceKnown){
+    const terms=[!d.liquidKnown&&'물방울이 얼어붙는지',!d.iceKnown&&'결정들이 엉기는지'].filter(Boolean);
+    para('구름 자료가 부족한 높이에서는 '+terms.join(', ')+' 판단하기 어렵습니다.','small');
+  }
+  para('같은 지점과 시각의 높이별 예보를 비교했습니다. 실제 눈송이의 이동 경로는 알 수 없습니다.','small');
 }
 function showCandidates(a){
   const list=candidates(a),group=$('choicesArt');
@@ -479,7 +535,7 @@ function choose(a){
   if(a.snowText)put('snow',a.snowText);
   else if(a.kma&&a.snowy&&!finite(a.snow))put('snow','양 미제공');
   if(demo)action('현재 예보 다시 조회',()=>requestData());
-  else if(kind)action('하루 시간표 보기',pickHour);
+  else if(kind)action('');
   else{
     const future=hours.filter(h=>h.time>a.time&&h.time>=now&&h.snowy);
     const target=future[0];
