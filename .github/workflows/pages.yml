@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '23 * * * *'
 permissions:
   contents: read
 concurrency:
@@ -40,6 +40,8 @@ jobs:
           node scripts/kma-upper-test.cjs
           node scripts/kma-sonde-test.cjs
           node scripts/test.cjs
+          node scripts/freshness-test.cjs
+          node scripts/budget-test.cjs
       - name: Check recent collection usage
         id: budget
         env:

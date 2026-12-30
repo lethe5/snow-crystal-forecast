@@ -3,11 +3,12 @@ const fs=require('node:fs'),path=require('node:path');
 const site=path.resolve(__dirname,'../site');
 const incoming=path.resolve(__dirname,'../incoming');
 const points=require('./points.json');
+const kmaAges=require('../site/kma.js');
 const url='https://lethe5.github.io/snow-crystal-forecast/';
 const name=(lat,lon)=>lat.toFixed(2)+'_'+lon.toFixed(2);
 const valid=new Set(points.map(p=>name(...p)));
 const now=Date.now();
-const recent=t=>Number.isSafeInteger(t)&&t<=now+60000&&now-t<4*3600000;
+const recent=(t,limit=kmaAges.forecast)=>Number.isSafeInteger(t)&&t<=now+60000&&now-t<=limit;
 async function previous(file,v){
   try{
     const res=await fetch(url+file+'?v='+v,{redirect:'error',signal:AbortSignal.timeout(6500)});
@@ -28,7 +29,7 @@ async function publish(){
     usage.requests+=part.requests;
     usage.responseBytes+=part.bytes;
     if(!recent(part.time))continue;
-    if(part.radios.length>radios.length){radios=part.radios;sondeTime=part.time}
+    if(recent(part.time,kmaAges.sonde)&&part.radios.length>radios.length){radios=part.radios;sondeTime=part.time}
     for(const data of part.results){
       const key=name(data.lat,data.lon);
       if(valid.has(key)&&data.time===part.time&&Object.keys(data.hours).length)results.set(key,data);
@@ -44,7 +45,7 @@ async function publish(){
   // Keep this independent of the authentication step and never extend the age.
   const head=await previous('latest.json',now);
   if(head?.enabled&&recent(head.time)){
-    if(!radios.length&&recent(head.sondeTime??head.time)&&Array.isArray(head.radios)){
+    if(!radios.length&&recent(head.sondeTime??head.time,kmaAges.sonde)&&Array.isArray(head.radios)){
       radios=head.radios;sondeTime=head.sondeTime??head.time;
     }
     const missing=points.filter(p=>{

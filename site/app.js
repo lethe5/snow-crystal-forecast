@@ -205,7 +205,7 @@ function chooseReal(a,anchor=$('hourly')){
   // Keep the controls in place when the result above them changes height.
   const mobile=matchMedia('(max-width:760px), (pointer:coarse)').matches;
   const top=mobile?anchor.getBoundingClientRect().top:0;
-  if(demo){demo=false;note(cacheMsg)}
+  demo=false;
   choose(a);
   if(mobile){
     let shift=anchor.getBoundingClientRect().top-top;
@@ -319,6 +319,7 @@ function displayWeek(){
   $('week').hidden=days.children.length===0;
 }
 let city=cities[0],hours=[],selected=null,drawn='',demo=false,cacheMsg='',ticket=0,controller,loadTime=0;
+let nextKmaCheck=Infinity;
 try{city=cities[Number(localStorage.getItem('snow.last'))]||cities[0]}catch{}
 function illustrate(key,count=1){
   const estimate=!!key;
@@ -538,6 +539,7 @@ function showWeather(a){
 function choose(a){
   if(!a)return;
   selected=a;
+  if(!demo)note([cacheMsg,kmaDelayNotice(a)].filter(Boolean).join(' '));
   showWeather(a);
   const now=present(),past=a.time<now,live=a.time===now;
   const layer=a.best,kind=a.shape;
@@ -598,7 +600,7 @@ function showSample(failed){
 }
 function showCurrent(){
   if(!hours.length){requestData();return}
-  demo=false;note(cacheMsg);
+  demo=false;
   choose(hours.find(a=>a.time===present())||hours.find(a=>a.time>present())||hours.at(-1))
 }
 function freshState(){
@@ -648,7 +650,9 @@ async function requestData(preserve=false){
   if(id!==ticket)return;
   const kma=await local;
   if(id!==ticket)return;
+  nextKmaCheck=Infinity;
   if(kma){
+    nextKmaCheck=kma.time+(Date.now()-kma.time<=kmaAges.notice?kmaAges.notice:kmaAges.forecast);
     if(hours.length)hours=hours.map(row=>blendKma(row,kma));
     else{
       hours=kmaOnly(kma);savedAt=kma.time;
@@ -662,7 +666,7 @@ async function requestData(preserve=false){
   }
   displayWeek();put('updated',stamp(savedAt).slice(11)+' 조회');
   const same=hours.find(a=>a.time===choice);
-  if(same){note(cacheMsg);choose(same)}else showCurrent();
+  if(same)choose(same);else showCurrent();
 }
 $('place').onclick=choosePlace;$('atlas').onclick=showAtlas;$('enlarge').onclick=()=>showPlate(drawn);
 $('explain').onclick=showMethod;$('now').onclick=showCurrent;$('pick').onclick=pickHour;
@@ -671,7 +675,7 @@ let lastHour=present();
 function wake(){
   if(document.hidden||modal.open||$('reload').disabled)return;
   const t=present();
-  if(t!==lastHour||Date.now()-loadTime>30*60000){
+  if(t!==lastHour||Date.now()-loadTime>30*60000||Date.now()>nextKmaCheck){
     const keep=selected?.time!==lastHour&&t.slice(0,10)===lastHour.slice(0,10);
     lastHour=t;requestData(keep)
   }

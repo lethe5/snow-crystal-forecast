@@ -1,4 +1,12 @@
 // KMA is collected server-side. Browser requests are for sanitized public weather files only.
+// The publisher and the browser both age a forecast from its original collection.
+const kmaAges={forecast:12*3600000,notice:4*3600000,sonde:4*3600000};
+if(typeof module!=='undefined')module.exports=kmaAges;
+function kmaDelayNotice(a,now=Date.now()){
+  if(!a.kma||!finite(a.kmaTime)||now-a.kmaTime<=kmaAges.notice)return '';
+  const t=stamp(a.kmaTime);
+  return '기상청 자료 갱신이 늦어져 '+dateText(t)+' '+t.slice(11)+'에 수집한 자료를 표시합니다.';
+}
 function distanceTo(a,b){
   return Math.hypot((a[1]-b[1])*111.2,(a[2]-b[2])*111.2*Math.cos(a[1]*Math.PI/180));
 }
@@ -13,17 +21,18 @@ async function localData(city,points){
     // Refresh the pointer at most once per minute in a shared CDN cache. Use
     // its publication time to keep a location file tied to the same snapshot.
     const head=await get('latest.json?m='+Math.floor(Date.now()/60000));
-    const age=Date.now()-head.time;
-    if(!head.enabled||!finite(age)||age< -300000||age>4*3600000)return null;
+    const now=Date.now();
+    const recent=(t,limit)=>Number.isSafeInteger(t)&&t<=now+300000&&now-t<=limit;
+    if(!head.enabled||!recent(head.time,kmaAges.forecast))return null;
     const near=points.reduce((a,b)=>distanceTo(city,b)<distanceTo(city,a)?b:a);
     const km=distanceTo(city,near);
     if(km>8)return null;
     const key=near[1].toFixed(2)+'_'+near[2].toFixed(2);
     const collected=head.locations?head.locations[key]:head.time;
-    if(!finite(collected)||Date.now()-collected>4*3600000||collected>Date.now()+300000)return null;
+    if(!recent(collected,kmaAges.forecast))return null;
     const data=await get('data/'+key+'.json?v='+head.time);
     if(!data.hours||data.lat!==near[1]||data.lon!==near[2]||data.time!==collected)return null;
-    const radios=Date.now()-(head.sondeTime??head.time)<=4*3600000?head.radios:[];
+    const radios=recent(head.sondeTime??head.time,kmaAges.sonde)?head.radios:[];
     const stations=(radios||[]).map(s=>({...s,km:distanceTo(city,[s.station,s.lat,s.lon])})).sort((a,b)=>a.km-b.km);
     return {...data,km,point:near[0],sonde:stations[0]?.km<150?stations[0]:null};
   }catch{return null}
